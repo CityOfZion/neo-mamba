@@ -2,6 +2,9 @@ from __future__ import annotations
 import ast
 import dataclasses
 from typing import Optional, Union
+from neo3.contracts.callflags import CallFlags
+from neo3.contracts.contract import CONTRACT_HASHES
+from neo3.core.types import UInt160
 from neo3.vm import Syscalls
 
 from .types import (
@@ -1292,6 +1295,24 @@ def _collect_write_ops(
     return found
 
 
+_NATIVE_HASHES: frozenset[bytes] = frozenset(
+    h.to_array() for h in vars(type(CONTRACT_HASHES)).values() if isinstance(h, UInt160)
+)
+
+
+def _needs_permission(call: ContractCall) -> bool:
+    """Return False for calls to native methods that are ``safe``.
+
+    The VM only checks the caller's manifest permissions for methods that are not
+    ``safe``. A native method is ``safe`` when its required call flags are within
+    ``READ_ONLY``; a call made with such flags can only succeed if that holds.
+    """
+    return not (
+        call.contract_hash in _NATIVE_HASHES
+        and call.call_flags & ~CallFlags.READ_ONLY == 0
+    )
+
+
 def _walk_contract_calls(
     node: object,
     hir_fn_map: dict,
@@ -1307,7 +1328,8 @@ def _walk_contract_calls(
             _walk_contract_calls(item, hir_fn_map, visited, calls, dyn_locs)
         return
     if isinstance(node, ContractCall):
-        calls.append((node.contract_hash, node.method))
+        if _needs_permission(node):
+            calls.append((node.contract_hash, node.method))
         for arg in node.args:
             _walk_contract_calls(arg, hir_fn_map, visited, calls, dyn_locs)
         return
