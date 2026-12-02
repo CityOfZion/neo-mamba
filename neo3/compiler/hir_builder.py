@@ -4630,12 +4630,38 @@ def _is_public_decorator(
     return False
 
 
-def _extract_public_params(d: ast.expr) -> tuple[Optional[str], bool]:
-    """Return (alias_name, safe) from @public or @public(name=..., safe=...)."""
+def _extract_rename_map(
+    value: ast.List, decorator: str, filename: Optional[str]
+) -> dict[str, str]:
+    """Parse a ``rename=[("python_name", "abi_name"), ...]`` decorator argument."""
+    rename_map: dict[str, str] = {}
+    for elt in value.elts:
+        if (
+            isinstance(elt, (ast.Tuple, ast.List))
+            and len(elt.elts) == 2
+            and isinstance(elt.elts[0], ast.Constant)
+            and isinstance(elt.elts[1], ast.Constant)
+        ):
+            rename_map[elt.elts[0].value] = elt.elts[1].value
+        else:
+            raise TypecheckError(
+                f"{decorator} rename entries must be (str, str) tuple literals",
+                lineno=elt.lineno,
+                col_offset=elt.col_offset,
+                filename=filename,
+            )
+    return rename_map
+
+
+def _extract_public_params(
+    d: ast.expr, filename: Optional[str] = None
+) -> tuple[Optional[str], bool, dict[str, str]]:
+    """Return (alias_name, safe, rename_map) from @public or @public(name=..., safe=..., rename=[...])."""
     if not isinstance(d, ast.Call):
-        return None, False
+        return None, False, {}
     alias: Optional[str] = None
     safe = False
+    rename_map: dict[str, str] = {}
     for kw in d.keywords:
         if (
             kw.arg == "name"
@@ -4645,7 +4671,9 @@ def _extract_public_params(d: ast.expr) -> tuple[Optional[str], bool]:
             alias = kw.value.value
         elif kw.arg == "safe" and isinstance(kw.value, ast.Constant):
             safe = bool(kw.value.value)
-    return alias, safe
+        elif kw.arg == "rename" and isinstance(kw.value, ast.List):
+            rename_map = _extract_rename_map(kw.value, "@public", filename)
+    return alias, safe, rename_map
 
 
 def _is_event_decorator(
@@ -4689,21 +4717,7 @@ def _extract_event_info(
         ):
             event_name = kw.value.value
         elif kw.arg == "rename" and isinstance(kw.value, ast.List):
-            for elt in kw.value.elts:
-                if (
-                    isinstance(elt, (ast.Tuple, ast.List))
-                    and len(elt.elts) == 2
-                    and isinstance(elt.elts[0], ast.Constant)
-                    and isinstance(elt.elts[1], ast.Constant)
-                ):
-                    rename_map[elt.elts[0].value] = elt.elts[1].value
-                else:
-                    raise TypecheckError(
-                        "@event rename entries must be (str, str) tuple literals",
-                        lineno=elt.lineno,
-                        col_offset=elt.col_offset,
-                        filename=filename,
-                    )
+            rename_map = _extract_rename_map(kw.value, "@event", filename)
     if event_name is None:
         raise TypecheckError(
             f"@event on '{fn.name}' requires a name= keyword argument",

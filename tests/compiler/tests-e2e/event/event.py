@@ -14,7 +14,7 @@ def on_ping(value: int) -> None:
     pass
 
 
-@public
+@public(rename=[("from_", "from")])
 def do_transfer(from_: UInt160, to: UInt160, amount: int) -> None:
     on_transfer(from_, to, amount)
 
