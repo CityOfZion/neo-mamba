@@ -557,20 +557,24 @@ def _compile_full(
 
     # Identify @public functions/methods — decorator must originate from
     # compiler.sc.compiletime (tracked via ct_names / ct_modules).
-    # Maps compiled_name → (abi_alias, safe).
-    public_decorators: dict[str, tuple[Optional[str], bool]] = {}
+    # Maps compiled_name → (abi_alias, safe, param_rename_map).
+    public_decorators: dict[str, tuple[Optional[str], bool, dict[str, str]]] = {}
     for fn in fn_nodes:
         for d in fn.decorator_list:
             if _is_public_decorator(d, ct_names, ct_modules):
-                public_decorators[fn.name] = _extract_public_params(d)
+                public_decorators[fn.name] = _extract_public_params(
+                    d, getattr(fn, "_src_file", filename)
+                )
                 break
 
-    public_method_compiled: dict[str, tuple[Optional[str], bool]] = {}
+    public_method_compiled: dict[str, tuple[Optional[str], bool, dict[str, str]]] = {}
     for ci in class_registry.values():
         for mi in ci.methods.values():
             for d in mi.ast_node.decorator_list:
                 if _is_public_decorator(d, ct_names, ct_modules):
-                    public_method_compiled[mi.compiled_name] = _extract_public_params(d)
+                    public_method_compiled[mi.compiled_name] = _extract_public_params(
+                        d, getattr(mi.ast_node, "_src_file", filename)
+                    )
                     break
 
     # Catch any @public usage that was NOT recognised (import missing).
@@ -886,7 +890,7 @@ def _compile_full(
     # @public(safe=True) callgraph check — walk HIR of each safe entry point and
     # reject any that can reach a state-modifying storage syscall.
     all_public = {**public_decorators, **public_method_compiled}
-    safe_fn_names = {fn_name for fn_name, (_, safe) in all_public.items() if safe}
+    safe_fn_names = {fn_name for fn_name, (_, safe, _) in all_public.items() if safe}
     if safe_fn_names:
         hir_fn_map: dict[str, HIRFunction] = {hir.name: hir for hir, _ in pairs}
         fn_node_by_name = {fn.name: fn for fn in fn_nodes}
@@ -1067,7 +1071,15 @@ def _compile_full(
         dec = public_decorators.get(hir.name) or public_method_compiled.get(hir.name)
         if dec is None:
             continue
-        alias, safe = dec
+        alias, safe, rename_map = dec
+        arg_names = [arg_name for arg_name, _ in hir.args]
+        for old_name in rename_map:
+            if old_name not in arg_names:
+                raise TypecheckError(
+                    f"@public rename: '{reverse_mangle.get(hir.name, hir.name)}' has no parameter '{old_name}'",
+                    lineno=hir.lineno,
+                    filename=hir.filename or filename,
+                )
         public_methods_info.append(
             _PublicMethodInfo(
                 name=(
@@ -1076,7 +1088,10 @@ def _compile_full(
                     else reverse_mangle.get(hir.name, hir.name)
                 ),
                 offset=func_offsets[hir.name],
-                params=list(hir.args),
+                params=[
+                    (rename_map.get(arg_name, arg_name), arg_type)
+                    for arg_name, arg_type in hir.args
+                ],
                 return_type=hir.return_type,
                 safe=safe,
             )

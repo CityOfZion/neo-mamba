@@ -138,6 +138,69 @@ class TestManifestVoidReturn(unittest.TestCase):
         self.assertEqual(reset_m["parameters"], [])
 
 
+class TestPublicRename(unittest.TestCase):
+    """@public(rename=[...]) sets the ABI parameter names."""
+
+    _IMPORTS = (
+        "from typing import Any\n"
+        "from neo3.sc.compiletime import public\n"
+        "from neo3.sc.types import UInt160\n"
+    )
+
+    def _method(self, src: str, name: str) -> dict:
+        _, manifest = _write_contract(self._IMPORTS + src)
+        return next(m for m in manifest["abi"]["methods"] if m["name"] == name)
+
+    def test_rename_param(self):
+        m = self._method(
+            '@public(rename=[("from_", "from")])\n'
+            "def transfer(from_: UInt160, to: UInt160, amount: int, data: Any) -> bool:\n"
+            "    return from_ != to\n",
+            "transfer",
+        )
+        self.assertEqual(
+            [(p["name"], p["type"]) for p in m["parameters"]],
+            [
+                ("from", "Hash160"),
+                ("to", "Hash160"),
+                ("amount", "Integer"),
+                ("data", "Any"),
+            ],
+        )
+
+    def test_rename_with_name_and_safe(self):
+        m = self._method(
+            '@public(name="balanceOf", safe=True, rename=[("account_", "account")])\n'
+            "def balance_of(account_: UInt160) -> int:\n"
+            "    return 0\n",
+            "balanceOf",
+        )
+        self.assertTrue(m["safe"])
+        self.assertEqual([p["name"] for p in m["parameters"]], ["account"])
+
+    def test_rename_unknown_param_raises(self):
+        from neo3.compiler import TypecheckError
+
+        with self.assertRaises(TypecheckError) as ctx:
+            _write_contract(
+                self._IMPORTS + '@public(rename=[("frm", "from")])\n'
+                "def transfer(from_: UInt160) -> None:\n"
+                "    return\n"
+            )
+        self.assertIn("has no parameter 'frm'", str(ctx.exception))
+
+    def test_rename_entry_must_be_tuple(self):
+        from neo3.compiler import TypecheckError
+
+        with self.assertRaises(TypecheckError) as ctx:
+            _write_contract(
+                self._IMPORTS + '@public(rename=["from_"])\n'
+                "def transfer(from_: UInt160) -> None:\n"
+                "    return\n"
+            )
+        self.assertIn("@public rename entries must be", str(ctx.exception))
+
+
 class TestNefOutputFiles(unittest.TestCase):
     """Verify both output files are created."""
 
