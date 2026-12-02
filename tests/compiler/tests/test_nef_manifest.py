@@ -762,3 +762,37 @@ class TestPermissionValidation(unittest.TestCase):
         self.assertTrue(
             all("line" in m for m in group_msgs), "expected line number in warning"
         )
+
+    def test_safe_native_call_needs_no_permission(self):
+        """Safe native methods are not subject to manifest permissions."""
+        src = (
+            "from neo3.sc.compiletime import public, ContractManifest, Permission\n"
+            "from neo3.sc.contracts.gastoken import GasToken\n"
+            "from neo3.sc.contracts.management import ContractManagement\n"
+            "from neo3.sc.types import UInt160\n"
+            "ContractManifest(permissions=[Permission(contract='*', methods=['onNEP17Payment'])])\n"
+            "@public\n"
+            "def f(h: UInt160) -> int:\n"
+            "    if ContractManagement.get_contract(h) is None:\n"
+            "        return 0\n"
+            "    return GasToken.balance_of(h)\n"
+        )
+        manifest = self._compile_ok(src)
+        self.assertEqual(
+            manifest["permissions"], [{"contract": "*", "methods": ["onNEP17Payment"]}]
+        )
+
+    def test_unsafe_native_call_needs_permission(self):
+        """Native methods that are not safe still require a permission."""
+        src = (
+            "from neo3.sc.compiletime import public, ContractManifest, Permission\n"
+            "from neo3.sc.contracts.gastoken import GasToken\n"
+            "from neo3.sc.types import UInt160\n"
+            "ContractManifest(permissions=[Permission(contract='*', methods=['onNEP17Payment'])])\n"
+            "@public\n"
+            "def f(a: UInt160, b: UInt160) -> bool:\n"
+            "    return GasToken.transfer(a, b, 1)\n"
+        )
+        msg = self._compile_err(src)
+        self.assertIn("transfer", msg)
+        self.assertIn(_OTHER_HASH, msg)
