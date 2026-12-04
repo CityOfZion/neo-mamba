@@ -340,9 +340,86 @@ def _type_to_contract_param(t: Type) -> ContractParameterType:
         return ContractParameterType.HASH256
     if isinstance(t, ECPointType):
         return ContractParameterType.PUBLICKEY
+    if t is ITERATOR:
+        return ContractParameterType.INTEROPINTERFACE
     if isinstance(t, ClassType):
         return ContractParameterType.ARRAY
     return ContractParameterType.ANY
+
+
+_P = ContractParameterType
+_TOKEN_BASE = [
+    ("symbol", [], _P.STRING, True),
+    ("decimals", [], _P.INTEGER, True),
+    ("totalSupply", [], _P.INTEGER, True),
+]
+_NEP11_BASE = _TOKEN_BASE + [
+    ("balanceOf", [_P.HASH160], _P.INTEGER, True),
+    ("tokensOf", [_P.HASH160], _P.INTEROPINTERFACE, True),
+    ("transfer", [_P.HASH160, _P.BYTEARRAY, _P.ANY], _P.BOOLEAN, False),
+]
+_NEP11_EVENTS = [("Transfer", [_P.HASH160, _P.HASH160, _P.INTEGER, _P.BYTEARRAY])]
+# Standards added to `supportedstandards` when the ABI implements them.
+# Methods are (name, parameter types, return type, safe), events are (name, parameter types).
+# Parameter names are not checked. NEP-11 is listed once per variant (non-divisible, divisible).
+_KNOWN_STANDARDS = [
+    (
+        "NEP-17",
+        _TOKEN_BASE
+        + [
+            ("balanceOf", [_P.HASH160], _P.INTEGER, True),
+            (
+                "transfer",
+                [_P.HASH160, _P.HASH160, _P.INTEGER, _P.ANY],
+                _P.BOOLEAN,
+                False,
+            ),
+        ],
+        [("Transfer", [_P.HASH160, _P.HASH160, _P.INTEGER])],
+    ),
+    (
+        "NEP-11",
+        _NEP11_BASE + [("ownerOf", [_P.BYTEARRAY], _P.HASH160, True)],
+        _NEP11_EVENTS,
+    ),
+    (
+        "NEP-11",
+        _NEP11_BASE
+        + [
+            ("balanceOf", [_P.HASH160, _P.BYTEARRAY], _P.INTEGER, True),
+            ("ownerOf", [_P.BYTEARRAY], _P.INTEROPINTERFACE, True),
+            (
+                "transfer",
+                [_P.HASH160, _P.HASH160, _P.INTEGER, _P.BYTEARRAY, _P.ANY],
+                _P.BOOLEAN,
+                False,
+            ),
+        ],
+        _NEP11_EVENTS,
+    ),
+]
+
+
+def _add_known_standards(
+    manifest_json: dict,
+    methods: list[ContractMethodDescriptor],
+    events: list[ContractEventDescriptor],
+) -> None:
+    """Add the known standards the ABI implements to `supportedstandards`."""
+    abi_methods = {
+        (m.name, tuple(p.type for p in m.parameters), m.return_type, m.safe)
+        for m in methods
+    }
+    abi_events = {(e.name, tuple(p.type for p in e.parameters)) for e in events}
+    standards = manifest_json["supportedstandards"]
+    for name, std_methods, std_events in _KNOWN_STANDARDS:
+        if name in standards:
+            continue
+        if all(
+            (m, tuple(params), ret, safe) in abi_methods
+            for m, params, ret, safe in std_methods
+        ) and all((e, tuple(params)) in abi_events for e, params in std_events):
+            standards.append(name)
 
 
 def _compile_full(
@@ -1211,6 +1288,7 @@ def compile_to_nef(
                 for p in manifest_override["permissions"]
             ]
         manifest_json.update(manifest_override)
+    _add_known_standards(manifest_json, methods, events)
 
     try:
         with open(manifest_path, "w", encoding="utf-8") as f:
@@ -1284,5 +1362,6 @@ def compile_source_to_nef(
                 for p in manifest_override["permissions"]
             ]
         manifest_json.update(manifest_override)
+    _add_known_standards(manifest_json, methods, events)
 
     return nef, ContractManifest.from_json(manifest_json)
