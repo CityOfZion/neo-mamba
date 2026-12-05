@@ -83,7 +83,9 @@ class AccountContract(contract.Contract):
     ):
         super().__init__(script, [param.type for param in parameter_list])
 
+        #: Names of the contract parameters.
         self.parameter_names: list[str] = [param.name for param in parameter_list]
+        #: Whether the contract is deployed on the chain.
         self.deployed: bool = False
 
     @classmethod
@@ -197,11 +199,17 @@ class Account:
             address = address if address else utils.script_hash_to_address(script_hash)
             public_key = key_pair.public_key
 
+        #: User defined label of the account.
         self.label: Optional[str] = label
+        #: Address of the account.
         self.address: NeoAddress = address
+        #: Public key of the account. `None` for a watch only account.
         self.public_key = public_key
+        #: Lock flag of the account, stored in the wallet JSON.
         self.lock = lock
+        #: Scrypt parameters used for encrypting the private key.
         self.scrypt_parameters = scrypt_parameters
+        #: Private key of the account. `None` for a watch only account.
         self.private_key = private_key
 
         if isinstance(contract_, contract.Contract):
@@ -213,7 +221,9 @@ class Account:
                 )
             ]
             contract_ = AccountContract(contract_script, default_parameters_list)
+        #: Contract of the account, `None` for a watch only account without a contract.
         self.contract: Optional[AccountContract] = contract_
+        #: User defined data.
         self.extra = extra if extra else {}
 
     def __eq__(self, other) -> bool:

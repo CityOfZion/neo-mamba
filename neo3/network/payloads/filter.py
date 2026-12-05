@@ -15,6 +15,7 @@ class FilterAddPayload(serialization.ISerializable):
             data: the data to add to the configured bloomfilter.
 
         """
+        #: Data to add to the loaded bloom filter.
         self.data = data
 
     def __len__(self):
@@ -51,8 +52,11 @@ class FilterLoadPayload(serialization.ISerializable):
         Args:
             filter: bloom filter to load
         """
+        #: Bits of the bloom filter.
         self.filter = filter.get_bits()
+        #: Number of hash functions of the bloom filter.
         self.K = filter.K
+        #: Tweak value of the bloom filter, used to derive the hash seeds.
         self.tweak = filter.tweak
 
     def __len__(self):
