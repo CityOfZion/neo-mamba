@@ -7,11 +7,14 @@ _FIND_HASH = b"\x07\x76\x52\xf3"
 _ITER_NEXT_HASH = b"\x9c\x08\xed\x9c"
 _ITER_VALUE_HASH = b"\xf3\x54\xbf\x1d"
 
+_FIND_WITH_START_HASH = b"\xa4\x8b\x80\x08"
 _FIND_INSTR = bytes([_SYSCALL]) + _FIND_HASH
+_FIND_WITH_START_INSTR = bytes([_SYSCALL]) + _FIND_WITH_START_HASH
 _ITER_NEXT_INSTR = bytes([_SYSCALL]) + _ITER_NEXT_HASH
 _ITER_VALUE_INSTR = bytes([_SYSCALL]) + _ITER_VALUE_HASH
 
 _IMPORT_FIND = "from neo3.sc.storage import find\n"
+_IMPORT_FIND_WITH_START = "from neo3.sc.storage import find_with_start\n"
 _IMPORT_FIND_OPTIONS = "from neo3.sc.types import FindOptions\n"
 _IMPORT_ITERATOR = "from neo3.sc.utils.iterator import Iterator\n"
 
@@ -333,6 +336,109 @@ class TestForIteratorKeyValueLoop(unittest.TestCase):
         )
         with self.assertRaises(TypecheckError):
             compile_function(src)
+
+
+class TestStorageFindWithStart(unittest.TestCase):
+
+    def test_find_with_start_emits_args_and_hash(self):
+        src = (
+            _IMPORT_FIND_WITH_START
+            + _IMPORT_FIND_OPTIONS
+            + _IMPORT_ITERATOR
+            + "def f(p: bytes, s: bytes) -> Iterator:\n"
+            + "    return find_with_start(p, s, FindOptions.KEYS_ONLY)\n"
+        )
+        bc = compile_function(src)
+        # PUSHINT8 1 (options), LDARG 1 (start), LDARG 0 (prefix), SYSCALL
+        self.assertIn(
+            bytes.fromhex("0001") + b"\x7f\x01\x7f\x00" + _FIND_WITH_START_INSTR, bc
+        )
+        self.assertNotIn(_FIND_HASH, bc)
+
+    def test_find_with_start_default_options(self):
+        src = (
+            _IMPORT_FIND_WITH_START
+            + _IMPORT_ITERATOR
+            + "def f(p: bytes, s: bytes) -> Iterator:\n"
+            + "    return find_with_start(p, s)\n"
+        )
+        bc = compile_function(src)
+        self.assertIn(
+            bytes.fromhex("0000") + b"\x7f\x01\x7f\x00" + _FIND_WITH_START_INSTR, bc
+        )
+
+    def test_find_with_start_keyword_args(self):
+        src = (
+            _IMPORT_FIND_WITH_START
+            + _IMPORT_FIND_OPTIONS
+            + _IMPORT_ITERATOR
+            + "def f(p: bytes, s: bytes) -> Iterator:\n"
+            + "    return find_with_start(p, start=s, options=FindOptions.BACKWARDS)\n"
+        )
+        bc = compile_function(src)
+        # PUSHINT16 0x80 (options), LDARG 1 (start), LDARG 0 (prefix), SYSCALL
+        self.assertIn(
+            bytes.fromhex("018000") + b"\x7f\x01\x7f\x00" + _FIND_WITH_START_INSTR,
+            bc,
+        )
+
+    def test_find_with_start_non_bytes_start_raises(self):
+        src = (
+            _IMPORT_FIND_WITH_START
+            + _IMPORT_ITERATOR
+            + "def f(p: bytes, s: int) -> Iterator:\n"
+            + "    return find_with_start(p, s)\n"
+        )
+        with self.assertRaises(TypecheckError):
+            compile_function(src)
+
+    def test_find_with_start_for_loop(self):
+        src = (
+            _IMPORT_FIND_WITH_START
+            + _IMPORT_FIND_OPTIONS
+            + "def f(p: bytes, s: bytes) -> list[bytes]:\n"
+            + "    result: list[bytes] = []\n"
+            + "    for key in find_with_start(p, s, FindOptions.KEYS_ONLY):\n"
+            + "        result.append(key)\n"
+            + "    return result\n"
+        )
+        bc = compile_function(src)
+        self.assertIn(_FIND_WITH_START_INSTR, bc)
+        self.assertIn(_ITER_NEXT_INSTR, bc)
+        self.assertIn(_ITER_VALUE_INSTR, bc)
+
+    def test_find_with_start_kv_loop_compatible_options(self):
+        for opts in (
+            "FindOptions.NONE",
+            "FindOptions.REMOVE_PREFIX",
+            "FindOptions.BACKWARDS",
+        ):
+            with self.subTest(opts=opts):
+                src = (
+                    _IMPORT_FIND_WITH_START
+                    + _IMPORT_FIND_OPTIONS
+                    + "def f(p: bytes, s: bytes) -> None:\n"
+                    + f"    for k, v in find_with_start(p, s, {opts}):\n"
+                    + "        pass\n"
+                )
+                self.assertIn(_FIND_WITH_START_INSTR, compile_function(src))
+
+    def test_find_with_start_kv_loop_incompatible_options_raise(self):
+        for opts in (
+            "FindOptions.KEYS_ONLY",
+            "FindOptions.VALUES_ONLY",
+            "FindOptions.KEYS_ONLY | FindOptions.BACKWARDS",
+        ):
+            with self.subTest(opts=opts):
+                src = (
+                    _IMPORT_FIND_WITH_START
+                    + _IMPORT_FIND_OPTIONS
+                    + "def f(p: bytes, s: bytes) -> None:\n"
+                    + f"    for k, v in find_with_start(p, s, options={opts}):\n"
+                    + "        pass\n"
+                )
+                with self.assertRaises(TypecheckError):
+                    compile_function(src)
 
 
 if __name__ == "__main__":

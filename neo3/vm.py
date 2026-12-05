@@ -908,6 +908,14 @@ class Syscalls:
     SYSTEM_STORAGE_LOCAL_FIND = Syscall(
         "System.Storage.Local.Find", callflags.CallFlags.READ_STATES
     )
+    #: Find entries from storage by a given search prefix, starting at prefix + start (inclusive).
+    SYSTEM_STORAGE_FIND_WITH_START = Syscall(
+        "System.Storage.FindWithStart", callflags.CallFlags.READ_STATES
+    )
+    #: Find entries from local storage by a given search prefix, starting at prefix + start (inclusive).
+    SYSTEM_STORAGE_LOCAL_FIND_WITH_START = Syscall(
+        "System.Storage.Local.FindWithStart", callflags.CallFlags.READ_STATES
+    )
     #: Persist an entry to storage under a specified key.
     SYSTEM_STORAGE_PUT = Syscall("System.Storage.Put", callflags.CallFlags.WRITE_STATES)
     #: Persist an entry to local storage under a specified key.
