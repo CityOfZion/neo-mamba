@@ -938,7 +938,7 @@ class NeoRpcClient(RPCClient):
         if prefix is None:
             prefix = b""
         _prefix = base64.b64encode(prefix).decode()
-        start = 0
+        start = _prefix
         while True:
             response = await self._do_post(
                 "findstorage", [contract_hash, _prefix, start]
