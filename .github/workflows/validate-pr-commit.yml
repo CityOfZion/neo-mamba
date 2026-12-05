@@ -21,6 +21,40 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
+  changes:
+    name: Detect compiler changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      compiler: ${{ steps.filter.outputs.compiler }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The compiler unit and e2e tests (tests/compiler) are skipped on pull
+      # requests that only touch files they cannot depend on. Anything not
+      # listed in `unrelated` (neo3/, cli/, packages/node-bin, pyproject.toml,
+      # tests/helpers.py, this workflow, ...) runs them. Pushes to master and
+      # manual runs always run everything.
+      - name: Check changed files
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          unrelated='^(docs/|examples/|packages/cpm-bin/|tests/(api|contracts|core|network|wallet)/|\.github/workflows/release-|[^/]+\.(md|rst)$|logo\.png$|\.gitignore$|\.git-blame-ignore-revs$)'
+          compiler=true
+          if [ "$EVENT" = "pull_request" ] && files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA") && [ -n "$files" ]; then
+            if ! echo "$files" | grep -qvE "$unrelated"; then
+              compiler=false
+            fi
+          fi
+          echo "compiler=$compiler" >> "$GITHUB_OUTPUT"
+          echo "compiler tests: $compiler"
+          echo "$files"
+
   linting:
     name: Lint (black)
     runs-on: ubuntu-24.04
@@ -54,8 +88,12 @@ jobs:
 
   unit-tests:
     name: Unit tests ${{ matrix.os }} Python ${{ matrix.python-version }}
+    needs: changes
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    env:
+      # tests/compiler/__init__.py skips the compiler unit and e2e tests when set
+      SKIP_COMPILER_TESTS: ${{ needs.changes.outputs.compiler != 'true' && '1' || '' }}
     strategy:
       matrix:
         os: [ ubuntu-24.04, windows-latest ]
@@ -86,7 +124,7 @@ jobs:
         run: coverage run -m unittest discover -v -s tests/
 
       - name: Upload coverage to Coveralls
-        if: ${{ matrix.coverage }}
+        if: ${{ matrix.coverage && needs.changes.outputs.compiler == 'true' }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
