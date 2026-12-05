@@ -11,6 +11,7 @@ from neo3.wallet import account
 
 @dataclass
 class SigningDetails:
+    #: Network magic number of the chain the transaction is signed for.
     network: int
     #: for which Signer we're adding a witness
     # witness_index: int

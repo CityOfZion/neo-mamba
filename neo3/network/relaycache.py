@@ -18,6 +18,7 @@ class RelayCache(singleton._Singleton):
     """
 
     def init(self):
+        #: Cached inventories, keyed by their hash.
         self.cache: dict[types.UInt256, inventory.IInventory] = dict()
         msgrouter.on_block_persisted += self.update_cache_for_block_persist
 

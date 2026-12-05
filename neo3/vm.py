@@ -316,6 +316,7 @@ class ScriptBuilder:
     """
 
     def __init__(self):
+        #: The bytes of the script built so far.
         self.data = bytearray()
 
     def emit(self, opcode: OpCode, data: Optional[bytes] = None) -> ScriptBuilder:
@@ -736,8 +737,11 @@ class VMState(IntEnum):
 
 class Syscall:
     def __init__(self, syscall_name: str, required_callflags: callflags.CallFlags):
+        #: Name of the interop service, e.g. `System.Contract.Call`.
         self.name = syscall_name
+        #: Numeric identifier of the syscall, derived from its name.
         self.number = _syscall_name_to_int(self.name)
+        #: Call flags the caller must have to use the syscall.
         self.required_callflags = required_callflags
 
     def __str__(self):

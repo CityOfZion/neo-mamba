@@ -66,13 +66,16 @@ class NodeManager(singleton._Singleton):
         #: A list of host:port addresses that have a task pending to connect to, but are not fully processed.
         self.queued_addresses = []
 
+        #: Running background tasks of the manager.
         self.tasks = []
         #: THe maximum number of clients to have connected at any time.
         self.max_clients = 5
         #: The minimum number clients to always have connected. If this is not met
         #: `Nodemanager.MAX_NODE_ERROR_COUNT` times then recovery logic will trigger.
         self.min_clients = 1
+        #: Whether the manager is shutting down.
         self.shutting_down = False
+        #: Whether the manager has been started and is running.
         self.is_running = False
 
         msgrouter.on_node_connected += self._handle_node_connected

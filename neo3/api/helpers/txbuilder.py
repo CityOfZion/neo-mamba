@@ -16,7 +16,9 @@ class TxBuilder:
     """
 
     def __init__(self, client: noderpc.NeoRpcClient, script: Optional[bytes] = None):
+        #: RPC client used to query the node.
         self.client = client
+        #: The transaction being built.
         self.tx = transaction.Transaction(
             version=0,
             nonce=123,
@@ -27,7 +29,9 @@ class TxBuilder:
             signers=[],
             script=b"" if script is None else script,
         )
+        #: Signing functions, applied in the order of the transaction signers.
         self.signing_funcs: list[signing.SigningFunction] = []
+        #: Network magic number. `-1` until `init` has been called.
         self.network = -1
 
     async def init(self) -> None:

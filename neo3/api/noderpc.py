@@ -883,8 +883,11 @@ class RPCClient:
             url: host + port.
             timeout: total time in seconds a request may take.
         """
+        #: Address (host and port) of the RPC server.
         self.url = url
+        #: Total time in seconds a request may take.
         self.timeout = timeout
+        #: HTTP client session used for the requests.
         self.session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=self.timeout),
             connector=aiohttp.TCPConnector(family=socket.AF_INET),
@@ -916,8 +919,11 @@ class RPCClient:
 
 class JsonRpcError(Exception):
     def __init__(self, code: int, message: str, data: Optional[str] = None):
+        #: Error code returned by the server.
         self.code = code
+        #: Error message returned by the server.
         self.message = message
+        #: Additional error information, empty if the server gave none.
         self.data = "" if data is None else data
 
     def __str__(self):
@@ -929,6 +935,7 @@ class JsonRpcError(Exception):
 
 class JsonRpcTimeoutError(JsonRpcError):
     def __init__(self, message: Optional[str] = None):
+        #: Error message describing the timeout.
         self.message = "Operation timed out" if message is None else message
 
     def __str__(self):
