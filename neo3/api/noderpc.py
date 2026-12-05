@@ -38,7 +38,9 @@ class BlockValidator:
     Activate consensus member.
     """
 
+    #: Public key of the validator.
     public_key: cryptography.ECPoint
+    #: Number of votes the validator received.
     votes: int
 
     def __repr__(self):
@@ -51,6 +53,7 @@ class Candidate(BlockValidator):
     Candidate consensus member.
     """
 
+    #: Whether the candidate is currently an active consensus member.
     active: bool
 
     def __repr__(self):
@@ -63,6 +66,7 @@ class NextBlockValidatorsResponse:
     Response to `getnextblockvalidators` RPC call.
     """
 
+    #: Validators expected to produce the next block.
     validators: list[BlockValidator]
 
     @classmethod
@@ -83,17 +87,29 @@ class VersionProtocol:
     Partial response of `getversion` RPC call.
     """
 
+    #: Address version byte used by the network.
     address_version: int
+    #: Network magic number.
     network: int
+    #: Number of consensus validators.
     validators_count: int
+    #: Target block time in milliseconds.
     ms_per_block: int
+    #: Number of blocks whose transactions can be traced.
     max_traceable_blocks: int
+    #: Maximum number of transactions in a block.
     max_transactions_per_block: int
+    #: Maximum allowed distance between the current height and a transaction `valid_until_block`.
     max_valid_until_block_increment: int
+    #: Maximum number of transactions in the memory pool.
     memorypool_max_transactions: int
+    #: GAS amount distributed at genesis.
     initial_gas_distribution: int
+    #: Hardfork names mapped to the block height at which they activate.
     hardforks: dict[str, int]
+    #: Public keys of the standby committee members.
     standby_committee: list[cryptography.ECPoint]
+    #: Seed node addresses.
     seed_list: list[str]
 
 
@@ -103,12 +119,19 @@ class GetVersionResponse:
     Response to `getversion` RPC call.
     """
 
+    #: P2P TCP port of the node.
     tcp_port: int
+    #: P2P WebSocket port of the node, if enabled.
     ws_port: Optional[int]
+    #: Random number identifying the node.
     nonce: int
+    #: Node software name and version.
     user_agent: str
+    #: Protocol settings of the network.
     protocol: VersionProtocol
+    #: Whether RPC sessions are enabled on the node.
     rpc_session_enabled: bool
+    #: Maximum number of results returned when traversing an iterator.
     rpc_max_iterator_results: int
 
     @classmethod
@@ -156,7 +179,9 @@ class Peer:
     P2P peer information.
     """
 
+    #: The peer's IP address or hostname.
     address: str
+    #: The peer's P2P port.
     port: int
 
 
@@ -166,8 +191,11 @@ class GetPeersResponse:
     Response to `getpeers` RPC call.
     """
 
+    #: Peers the node is connected to.
     connected: list[Peer]
+    #: Peers the node has flagged as bad.
     bad: list[Peer]
+    #: Known peers the node is not connected to.
     unconnected: list[Peer]
 
     @classmethod
@@ -188,8 +216,11 @@ class Nep17Balance:
     NEP-17 balance entry.
     """
 
+    #: Script hash of the NEP-17 token contract.
     asset_hash: types.UInt160
+    #: Token balance in the smallest unit of the token.
     amount: int
+    #: Index of the block in which the balance last changed.
     last_updated_block: int
 
     def __repr__(self):
@@ -205,7 +236,9 @@ class Nep17BalancesResponse:
     Response to `getnep17balances` RPC call.
     """
 
+    #: NEP-17 balances held by the address.
     balances: list[Nep17Balance]
+    #: The queried address.
     address: str
 
     @classmethod
@@ -224,12 +257,19 @@ class Nep17Transfer:
     NEP-17 transfer record.
     """
 
+    #: Time of the block containing the transfer.
     time: datetime.datetime
+    #: Script hash of the NEP-17 token contract.
     asset_hash: types.UInt160
+    #: Address of the other party of the transfer.
     transfer_address: str
+    #: Transferred amount in the smallest unit of the token.
     amount: int
+    #: Index of the block containing the transfer.
     block_index: int
+    #: Index of the transfer notification within the transaction.
     transfer_notify_index: int
+    #: Hash of the transaction containing the transfer.
     tx_hash: types.UInt256
 
     @classmethod
@@ -265,8 +305,11 @@ class Nep17TransfersResponse:
     Response to `getnep17transfer` RPC call.
     """
 
+    #: Transfers sent by the address.
     sent: list[Nep17Transfer]
+    #: Transfers received by the address.
     received: list[Nep17Transfer]
+    #: The queried address.
     address: str
 
     @classmethod
@@ -293,7 +336,9 @@ class MempoolResponse:
         - etc
     """
 
+    #: Hashes of verified transactions in the memory pool.
     verified: list[types.UInt256]
+    #: Hashes of unverified transactions in the memory pool.
     unverified: list[types.UInt256]
 
     @classmethod
@@ -330,7 +375,9 @@ class StackItem:
     Virtual machine stack item.
     """
 
+    #: Virtual machine type of the item.
     type: StackItemType
+    #: Value of the item. Its Python type depends on `type`.
     value: Any
 
     def __repr__(self):
@@ -526,9 +573,13 @@ class ExecutionResult:
     Execution result data.
     """
 
+    #: Final virtual machine state, e.g. `HALT` or `FAULT`.
     state: str
+    #: GAS consumed by the execution, in the smallest unit of GAS.
     gas_consumed: int
+    #: Exception message if the execution faulted, otherwise `None`.
     exception: Optional[str]
+    #: Items on the result stack.
     stack: list[StackItem]
 
     @staticmethod
@@ -590,7 +641,9 @@ class ExecutionResultResponse(ExecutionResult):
     Response to `invokecontractverify`, `invokefunction` or `invokescript` RPC call.
     """
 
+    #: The executed script.
     script: bytes
+    #: Notifications emitted during the execution.
     notifications: list[Notification]
 
     @classmethod
@@ -621,8 +674,11 @@ class Notification:
     Smart contract notification entry.
     """
 
+    #: Script hash of the contract that emitted the notification.
     contract: types.UInt160
+    #: Name of the event.
     event_name: str
+    #: Event arguments.
     state: StackItem
 
     @classmethod
@@ -645,7 +701,9 @@ class ApplicationExecution(ExecutionResult):
     Specialised `ExecutionResult` with additional notification and trigger information.
     """
 
+    #: Trigger type of the execution, e.g. `Application`.
     trigger: str
+    #: Notifications emitted during the execution.
     notifications: list[Notification]
 
     @classmethod
@@ -676,7 +734,9 @@ class TransactionApplicationLogResponse:
     Data log for processing of a transaction on chain.
     """
 
+    #: Hash of the transaction.
     tx_hash: types.UInt256
+    #: Execution data of the transaction.
     execution: ApplicationExecution
 
     @classmethod
@@ -697,7 +757,9 @@ class BlockApplicationLogResponse:
     Does not include the data log for its transactions.
     """
 
+    #: Hash of the block.
     block_hash: types.UInt256
+    #: Execution data of the block.
     executions: list[ApplicationExecution]
 
     @classmethod
@@ -1470,7 +1532,11 @@ class Receipt:
      transaction.
     """
 
+    #: Hash of the transaction.
     tx_hash: types.UInt256
+    #: Index of the block that includes the transaction.
     included_in_block: int
+    #: Number of blocks added since the block that includes the transaction.
     confirmations: int
+    #: Execution data of the transaction.
     execution: ApplicationExecution
