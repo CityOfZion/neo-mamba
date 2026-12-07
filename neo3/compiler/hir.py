@@ -806,6 +806,7 @@ class HIRFunction:
     locals: dict[str, tuple[int, Type]]
     body: list[Stmt]
     lineno: Optional[int] = None
+    col_offset: Optional[int] = None
     filename: Optional[str] = None
 
 

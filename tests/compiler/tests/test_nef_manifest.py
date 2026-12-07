@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import unittest
+from typing import Optional
 
 from neo3.compiler import compile_to_nef, CompilerWarning
 
@@ -30,9 +31,17 @@ def reset() -> None:
 """
 
 
-def _write_contract(src: str, stem: str = "contract") -> tuple[bytes, dict]:
-    """Compile *src* via compile_to_nef and return (nef_bytes, manifest_dict)."""
+def _write_contract(
+    src: str, stem: str = "contract", modules: Optional[dict[str, str]] = None
+) -> tuple[bytes, dict]:
+    """Compile *src* via compile_to_nef and return (nef_bytes, manifest_dict).
+
+    *modules* maps file names to the source of extra modules *src* can import.
+    """
     with tempfile.TemporaryDirectory() as d:
+        for mod_name, mod_src in (modules or {}).items():
+            with open(os.path.join(d, mod_name), "w", encoding="utf-8") as f:
+                f.write(mod_src)
         src_path = os.path.join(d, f"{stem}.py")
         with open(src_path, "w", encoding="utf-8") as f:
             f.write(src)
@@ -266,7 +275,7 @@ class TestPublicRename(unittest.TestCase):
                     f"    {sig}:\n"
                     "        return a\n"
                 )
-                m = self._method(src.format(rename='[("a", "from")]'), "T_g")
+                m = self._method(src.format(rename='[("a", "from")]'), "g")
                 self.assertEqual([p["name"] for p in m["parameters"]], ["from"])
                 # `cls` is implicit, so it cannot be renamed
                 with self.assertRaises(TypecheckError) as ctx:
@@ -337,11 +346,267 @@ class TestPublicOnClassMethods(unittest.TestCase):
                     f"    {sig}:\n"
                     "        return a\n"
                 )
-                m = next(m for m in manifest["abi"]["methods"] if m["name"] == "T_g")
+                m = next(m for m in manifest["abi"]["methods"] if m["name"] == "g")
                 self.assertEqual(
                     [(p["name"], p["type"]) for p in m["parameters"]],
                     [("a", "Integer")],
                 )
+
+
+class TestPublicAbiNames(unittest.TestCase):
+    """ABI method names default sensibly and must be unique per parameter count."""
+
+    _IMPORTS = "from neo3.sc.compiletime import public\n"
+
+    def _abi_names(self, src: str) -> list[tuple[str, int]]:
+        _, manifest = _write_contract(self._IMPORTS + src)
+        return [(m["name"], len(m["parameters"])) for m in manifest["abi"]["methods"]]
+
+    def _assert_raises(
+        self,
+        src: str,
+        expected: str,
+        lineno: int,
+        col_offset: int,
+        modules: Optional[dict[str, str]] = None,
+        filename: str = "contract.py",
+    ):
+        from neo3.compiler import TypecheckError
+
+        with self.assertRaises(TypecheckError) as ctx:
+            _write_contract(self._IMPORTS + src, modules=modules)
+        self.assertIn(expected, str(ctx.exception))
+        self.assertEqual(ctx.exception.lineno, lineno)
+        self.assertEqual(ctx.exception.col_offset, col_offset)
+        self.assertEqual(os.path.basename(ctx.exception.filename), filename)
+
+    def test_method_defaults_to_bare_name(self):
+        names = self._abi_names(
+            "class Token:\n"
+            "    @staticmethod\n"
+            "    @public\n"
+            "    def get_decimals() -> int:\n"
+            "        return 8\n"
+            "\n"
+            "    @classmethod\n"
+            '    @public(name="symbol")\n'
+            "    def get_symbol(cls) -> str:\n"
+            '        return "TOK"\n'
+        )
+        self.assertEqual(names, [("get_decimals", 0), ("symbol", 0)])
+
+    def test_inherited_classmethod_is_exposed_once(self):
+        names = self._abi_names(
+            "class A:\n"
+            "    @classmethod\n"
+            "    @public\n"
+            "    def g(cls, a: int) -> int:\n"
+            "        return a\n"
+            "class B(A):\n"
+            "    pass\n"
+        )
+        self.assertEqual(names, [("g", 1)])
+
+    def test_same_name_different_parameter_count_is_allowed(self):
+        names = self._abi_names(
+            "@public\n"
+            "def f(a: int) -> int:\n"
+            "    return a\n"
+            "\n"
+            "class T:\n"
+            "    @staticmethod\n"
+            "    @public\n"
+            "    def f(a: int, b: int) -> int:\n"
+            "        return a + b\n"
+        )
+        self.assertEqual(names, [("f", 1), ("f", 2)])
+
+    def test_duplicate_abi_name_raises(self):
+        cases = [
+            (
+                '@public(name="f")\n'
+                "def x(a: int) -> int:\n"
+                "    return a\n"
+                '@public(name="f")\n'
+                "def y(b: int) -> int:\n"
+                "    return b\n",
+                "'y' (contract.py:6) and 'x' (contract.py:3) are both exposed as 'f' "
+                "with 1 parameter(s)",
+                6,
+                0,
+            ),
+            (
+                "@public\n"
+                "def f(a: int) -> int:\n"
+                "    return a\n"
+                "class T:\n"
+                "    @staticmethod\n"
+                "    @public\n"
+                "    def f(b: int) -> int:\n"
+                "        return b\n",
+                "'T.f' (contract.py:8) and 'f' (contract.py:3) are both exposed as 'f' "
+                "with 1 parameter(s)",
+                8,
+                4,
+            ),
+            # `cls` is not counted, so this is also `f` with 1 parameter
+            (
+                "@public\n"
+                "def f(a: int) -> int:\n"
+                "    return a\n"
+                "class T:\n"
+                "    @classmethod\n"
+                "    @public\n"
+                "    def f(cls, b: int) -> int:\n"
+                "        return b\n",
+                "'T.f' (contract.py:8) and 'f' (contract.py:3) are both exposed as 'f' "
+                "with 1 parameter(s)",
+                8,
+                4,
+            ),
+            # an override is a separate method, so both cannot keep the name
+            (
+                "class A:\n"
+                "    @staticmethod\n"
+                "    @public\n"
+                "    def g() -> int:\n"
+                "        return 1\n"
+                "class B(A):\n"
+                "    @staticmethod\n"
+                "    @public\n"
+                "    def g() -> int:\n"
+                "        return 2\n",
+                "'B.g' (contract.py:10) and 'A.g' (contract.py:5) are both exposed as 'g' "
+                "with 0 parameter(s)",
+                10,
+                4,
+            ),
+        ]
+        for src, expected, lineno, col_offset in cases:
+            with self.subTest(expected=expected):
+                self._assert_raises(src, expected, lineno, col_offset)
+
+    def test_duplicate_abi_name_across_modules_raises(self):
+        mod = (
+            "from neo3.sc.compiletime import public\n"
+            "@public\n"
+            "def f(a: int) -> int:\n"
+            "    return a\n"
+        )
+        self._assert_raises(
+            "import mod_a\n"
+            "import mod_b\n"
+            "@public\n"
+            "def main() -> int:\n"
+            "    return mod_a.f(1) + mod_b.f(2)\n",
+            "'f' (mod_b.py:3) and 'f' (mod_a.py:3) are both exposed as 'f' "
+            "with 1 parameter(s)",
+            3,
+            0,
+            modules={"mod_a.py": mod, "mod_b.py": mod},
+            filename="mod_b.py",
+        )
+
+    def test_user_initialize_without_module_variables_is_allowed(self):
+        names = self._abi_names("@public\n" "def _initialize() -> None:\n" "    pass\n")
+        self.assertEqual(names, [("_initialize", 0)])
+
+    def test_user_initialize_with_module_variables_raises(self):
+        cases = [
+            (
+                "X: int = 5\n" "@public\n" "def _initialize() -> None:\n" "    pass\n",
+                "'_initialize' cannot be exposed as '_initialize': the contract has "
+                "module-level variables, the compiler generates its own '_initialize'",
+                4,
+            ),
+            (
+                "X: int = 5\n"
+                '@public(name="_initialize")\n'
+                "def setup() -> None:\n"
+                "    pass\n",
+                "'setup' cannot be exposed as '_initialize': the contract has "
+                "module-level variables, the compiler generates its own '_initialize'",
+                4,
+            ),
+        ]
+        for src, expected, lineno in cases:
+            with self.subTest(expected=expected):
+                self._assert_raises(src, expected, lineno, 0)
+
+    def test_compiled_name_clash_raises(self):
+        cases = [
+            # `T.g` and `T_g` both compile to `T_g`
+            (
+                "class T:\n"
+                "    @staticmethod\n"
+                "    @public\n"
+                "    def g(a: int) -> int:\n"
+                "        return a\n"
+                "def T_g(b: str) -> str:\n"
+                "    return b\n",
+                "Method 'T.g' clashes with function 'T_g': both compile to 'T_g'",
+                5,
+            ),
+            (
+                "class T:\n"
+                "    @classmethod\n"
+                "    @public\n"
+                "    def g(cls) -> int:\n"
+                "        return 1\n"
+                "def T_g() -> int:\n"
+                "    return 2\n",
+                "Method 'T.g' clashes with function 'T_g': both compile to 'T_g'",
+                5,
+            ),
+            # `A_B.c` and `A.B_c` both compile to `A_B_c`
+            (
+                "class A_B:\n"
+                "    @staticmethod\n"
+                "    def c() -> int:\n"
+                "        return 1\n"
+                "class A:\n"
+                "    @staticmethod\n"
+                "    @public\n"
+                "    def B_c() -> int:\n"
+                "        return 2\n",
+                "Method 'A.B_c' clashes with method 'A_B.c': both compile to 'A_B_c'",
+                9,
+            ),
+            # @contract interface methods are never compiled, but their signatures
+            # are looked up by compiled name too
+            (
+                "from neo3.sc.compiletime import contract\n"
+                "from neo3.sc.types import UInt160\n"
+                "@contract('0xacce6fd80d44e1796aa0c2c625e9e4e0ce39efc0')\n"
+                "class Foo:\n"
+                "    @staticmethod\n"
+                "    def ping() -> int:\n"
+                "        pass\n"
+                "@public\n"
+                "def Foo_ping() -> str:\n"
+                '    return "x"\n',
+                "Method 'Foo.ping' clashes with function 'Foo_ping': both compile "
+                "to 'Foo_ping'",
+                7,
+            ),
+        ]
+        for src, expected, lineno in cases:
+            with self.subTest(expected=expected):
+                self._assert_raises(src, expected, lineno, 4)
+
+    def test_inherited_method_is_not_a_clash(self):
+        names = self._abi_names(
+            "class A:\n"
+            "    @staticmethod\n"
+            "    @public\n"
+            "    def g() -> int:\n"
+            "        return 1\n"
+            "class B(A):\n"
+            "    @staticmethod\n"
+            "    def h() -> int:\n"
+            "        return 2\n"
+        )
+        self.assertEqual(names, [("g", 0)])
 
 
 class TestEventRename(unittest.TestCase):
