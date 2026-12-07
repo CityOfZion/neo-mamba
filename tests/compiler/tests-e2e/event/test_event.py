@@ -113,6 +113,12 @@ class TestEvent(SmartContractTestCase):
         self.assertIn("from", param_names)
         self.assertNotIn("from_", param_names)
 
+    def test_manifest_public_from_param_is_renamed(self) -> None:
+        manifest = json.loads((HERE / "event.manifest.json").read_text())
+        methods = {m["name"]: m for m in manifest["abi"]["methods"]}
+        param_names = [p["name"] for p in methods["do_transfer"]["parameters"]]
+        self.assertEqual(["from", "to", "amount"], param_names)
+
     def test_manifest_optional_uint160_maps_to_hash160(self) -> None:
         manifest = json.loads((HERE / "event.manifest.json").read_text())
         events = {e["name"]: e for e in manifest["abi"]["events"]}
