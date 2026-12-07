@@ -159,6 +159,14 @@ _SYSCALL_ITERATOR_VALUE: bytes = Syscalls.get_by_name(
 _SYSCALL_STORAGE_LOCAL_FIND: bytes = Syscalls.get_by_name(
     "System.Storage.Local.Find"
 ).number.to_bytes(4, "little")
+_SYSCALL_STORAGE_LOCAL_FIND_WITH_START: bytes = Syscalls.get_by_name(
+    "System.Storage.Local.FindWithStart"
+).number.to_bytes(4, "little")
+# Position of the FindOptions argument per storage find syscall
+_FIND_OPTIONS_ARG_INDEX: dict[bytes, int] = {
+    _SYSCALL_STORAGE_LOCAL_FIND: 1,
+    _SYSCALL_STORAGE_LOCAL_FIND_WITH_START: 2,
+}
 # FindOptions flags under which find() no longer yields (bytes key, bytes value) pairs
 _FIND_OPTIONS_NON_KV_MASK: int = (
     _FindOptions_enum.KEYS_ONLY
@@ -2352,11 +2360,14 @@ class HIRBuilder:
     ) -> list[Stmt]:
         """Desugar `for k, v in iterator` (e.g. storage find()) to a while loop that unpacks
         each iterator.value() struct into (bytes key, bytes value)."""
-        find_options = (
-            _fold_int_flags(iter_expr.args[1])
+        options_idx = (
+            _FIND_OPTIONS_ARG_INDEX.get(iter_expr.hash)
             if isinstance(iter_expr, SyscallCall)
-            and iter_expr.hash == _SYSCALL_STORAGE_LOCAL_FIND
-            and len(iter_expr.args) > 1
+            else None
+        )
+        find_options = (
+            _fold_int_flags(iter_expr.args[options_idx])
+            if options_idx is not None and len(iter_expr.args) > options_idx
             else None
         )
         if find_options is not None and find_options & _FIND_OPTIONS_NON_KV_MASK:
