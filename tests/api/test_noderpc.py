@@ -37,6 +37,16 @@ class TestNeoRpcClient(unittest.IsolatedAsyncioTestCase):
         else:
             self.helper.post(self.helper.server_url, exception=exc)
 
+    def sent_params(self) -> list:
+        """
+        Return the params of all requests sent to the mocked server, in order
+        """
+        return [
+            r.kwargs["json"]["params"]
+            for requests in self.helper.requests.values()
+            for r in requests
+        ]
+
     async def test_calculate_network_fee(self):
         self.mock_response({"networkfee": "123"})
         response = await self.client.calculate_network_fee(
@@ -91,6 +101,51 @@ class TestNeoRpcClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(value2, results[1][1])
         self.assertEqual(key3, results[2][0])
         self.assertEqual(value3, results[2][1])
+        # older nodes return an item index as `next`, it must be passed back as `start`
+        params = self.sent_params()
+        self.assertEqual(2, len(params))
+        self.assertEqual(2, len(params[0]))
+        self.assertEqual(2, params[1][2])
+
+    async def test_find_states_key_cursor(self):
+        # nodes implementing neo-node #1112 (neo-go >= 0.124) return the last key
+        # (base64) as `next` and reject an integer `start`
+        key1 = b"\x0c\x00\x00\x00\x01"
+        key2 = b"\x0c\x00\x00\x00\x02"
+        value = b"\x01"
+        captured1 = {
+            "truncated": True,
+            "next": base64.b64encode(key1).decode(),
+            "results": [
+                {
+                    "key": base64.b64encode(key1).decode(),
+                    "value": base64.b64encode(value).decode(),
+                },
+            ],
+        }
+        captured2 = {
+            "truncated": False,
+            "next": base64.b64encode(key2).decode(),
+            "results": [
+                {
+                    "key": base64.b64encode(key2).decode(),
+                    "value": base64.b64encode(value).decode(),
+                },
+            ],
+        }
+        self.mock_response(captured1)
+        self.mock_response(captured2)
+
+        results = [
+            k async for k, _ in self.client.find_states(types.UInt160.zero(), b"\x0c")
+        ]
+        self.assertEqual([key1, key2], results)
+
+        params = self.sent_params()
+        self.assertEqual(2, len(params))
+        # no `start` on the first call, it is not an integer on any supported node
+        self.assertEqual(["0x" + str(types.UInt160.zero()), "DA=="], params[0])
+        self.assertEqual(base64.b64encode(key1).decode(), params[1][2])
 
     async def test_get_application_log_transaction(self):
         captured = {

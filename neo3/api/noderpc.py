@@ -938,11 +938,9 @@ class NeoRpcClient(RPCClient):
         if prefix is None:
             prefix = b""
         _prefix = base64.b64encode(prefix).decode()
-        start = 0
+        params: list[str | int] = [contract_hash, _prefix]
         while True:
-            response = await self._do_post(
-                "findstorage", [contract_hash, _prefix, start]
-            )
+            response = await self._do_post("findstorage", params)
             if response["results"] is not None:
                 for pair in response["results"]:
                     key = base64.b64decode(pair["key"])
@@ -950,7 +948,9 @@ class NeoRpcClient(RPCClient):
                     yield key, value
             if not response["truncated"]:
                 break
-            start = response["next"]
+            # `next` is an item index on older nodes and a base64 encoded key on nodes
+            # that page by key (neo-node #1112, neo-go #4424). Pass it back unchanged.
+            params = [contract_hash, _prefix, response["next"]]
 
     async def get_application_log_transaction(
         self, tx_hash: types.UInt256 | str
