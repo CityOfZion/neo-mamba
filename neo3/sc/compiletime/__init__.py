@@ -127,7 +127,7 @@ def public(
     Args:
         name: custom identifier to be used in the abi.
         safe: if True, the function is restricted to read-only operations and must not modify blockchain state (e.g. no storage writes). Defaults to False.
-        rename: allow you to rename how parameters show in the manifest. This can be used to overcome reserved keywords issues such as `from`.
+        rename: allows you to rename how parameters show in the manifest. This can be used to overcome reserved keyword issues such as `from`.
 
     Examples:
     >>> @public
@@ -259,7 +259,7 @@ def event(name: str, *, rename: list[tuple[str, str]] = None):
 
     Args:
         name: the name the event will have in the application logs when emitted
-        rename: allow you to rename how parameters show in the manifest. This can be used to overcome reserved keywords issues such as `from`.
+        rename: allows you to rename how parameters show in the manifest. This can be used to overcome reserved keyword issues such as `from`.
     """
 
     def decorator_wrapper(*args, **kwargs):

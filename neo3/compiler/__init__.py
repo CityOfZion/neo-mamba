@@ -563,7 +563,10 @@ def _compile_full(
         for d in fn.decorator_list:
             if _is_public_decorator(d, ct_names, ct_modules):
                 public_decorators[fn.name] = _extract_public_params(
-                    d, getattr(fn, "_src_file", filename)
+                    d,
+                    [a.arg for a in fn.args.args],
+                    reverse_mangle.get(fn.name, fn.name),
+                    getattr(fn, "_src_file", filename),
                 )
                 break
 
@@ -572,8 +575,15 @@ def _compile_full(
         for mi in ci.methods.values():
             for d in mi.ast_node.decorator_list:
                 if _is_public_decorator(d, ct_names, ct_modules):
+                    method_params = [a.arg for a in mi.ast_node.args.args]
+                    if mi.kind == "class":
+                        # `cls` is implicit and not part of the ABI
+                        method_params = method_params[1:]
                     public_method_compiled[mi.compiled_name] = _extract_public_params(
-                        d, getattr(mi.ast_node, "_src_file", filename)
+                        d,
+                        method_params,
+                        f"{reverse_mangle.get(ci.name, ci.name)}.{mi.name}",
+                        getattr(mi.ast_node, "_src_file", filename),
                     )
                     break
 
@@ -1072,14 +1082,6 @@ def _compile_full(
         if dec is None:
             continue
         alias, safe, rename_map = dec
-        arg_names = [arg_name for arg_name, _ in hir.args]
-        for old_name in rename_map:
-            if old_name not in arg_names:
-                raise TypecheckError(
-                    f"@public rename: '{reverse_mangle.get(hir.name, hir.name)}' has no parameter '{old_name}'",
-                    lineno=hir.lineno,
-                    filename=hir.filename or filename,
-                )
         public_methods_info.append(
             _PublicMethodInfo(
                 name=(
