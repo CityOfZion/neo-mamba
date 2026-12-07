@@ -40,6 +40,7 @@ class ExtensiblePayload(inventory.IInventory):
         #: The witness of the payload
         self.witness = witness
 
+        #: Witnesses of the payload, used by `IVerifiable`.
         self.witnesses = [self.witness]  # for IVerifiable super
 
     def __len__(self):

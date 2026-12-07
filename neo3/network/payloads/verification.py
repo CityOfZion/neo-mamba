@@ -464,6 +464,7 @@ class ConditionAnd(WitnessCondition):
     _type = WitnessConditionType.AND
 
     def __init__(self, expressions: list[WitnessCondition]):
+        #: Conditions that must all match.
         self.expressions = expressions
 
     def __len__(self):
@@ -517,6 +518,7 @@ class ConditionBool(WitnessCondition):
     _type = WitnessConditionType.BOOLEAN
 
     def __init__(self, value: bool):
+        #: The fixed value of the condition.
         self.value = value
 
     def __len__(self):
@@ -558,6 +560,7 @@ class ConditionNot(WitnessCondition):
     _type = WitnessConditionType.NOT
 
     def __init__(self, expression: WitnessCondition):
+        #: The condition that is inverted.
         self.expression = expression
 
     def __len__(self):
@@ -603,6 +606,7 @@ class ConditionOr(WitnessCondition):
     _type = WitnessConditionType.OR
 
     def __init__(self, expressions: list[WitnessCondition]):
+        #: Conditions of which at least one must match.
         self.expressions = expressions
 
     def __len__(self):
@@ -654,6 +658,7 @@ class ConditionCalledByContract(WitnessCondition):
     _type = WitnessConditionType.CALLED_BY_CONTRACT
 
     def __init__(self, hash_: types.UInt160):
+        #: Script hash compared against the caller.
         self.hash_ = hash_
 
     def __len__(self):
@@ -720,6 +725,7 @@ class ConditionCalledByGroup(WitnessCondition):
     _type = WitnessConditionType.CALLED_BY_GROUP
 
     def __init__(self, group: cryptography.ECPoint):
+        #: Public key of the group compared against the caller.
         self.group = group
 
     def __len__(self):
@@ -779,7 +785,9 @@ class WitnessRule(serialization.ISerializable, interfaces.IJson):
     """
 
     def __init__(self, action: WitnessRuleAction, condition: WitnessCondition):
+        #: Action taken if the condition matches.
         self.action = action
+        #: Condition that is evaluated.
         self.condition = condition
 
     def __len__(self):
@@ -823,6 +831,7 @@ class IVerifiable(serialization.ISerializable):
 
     def __init__(self, *args, **kwargs):
         super(IVerifiable, self).__init__(*args, **kwargs)
+        #: Witnesses that validate the object.
         self.witnesses: list[Witness] = []
 
     @abc.abstractmethod

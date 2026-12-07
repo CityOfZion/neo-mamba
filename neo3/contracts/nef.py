@@ -32,14 +32,19 @@ class NEF(serialization.ISerializable, interfaces.IJson):
             tokens:
             source: url where source files can be found
         """
+        #: Magic number identifying the NEF format.
         self.magic = _magic
         if compiler_name is None:
+            #: Name and version of the compiler that produced the script, limited to 64 characters.
             self.compiler = "unknown"
         else:
             self.compiler = compiler_name[:64]
+        #: URL where the source files can be found.
         self.source = source if source else ""
+        #: Raw VM opcodes of the contract.
         self.script = script if script else b""
         self._checksum = 0
+        #: Method tokens of the contracts called by the script.
         self.tokens = [] if tokens is None else list(tokens)
         # this is intentional, because NEO computes the initial checksum by serializing itself while checksum is 0
         self._checksum = self.compute_checksum()
@@ -176,10 +181,15 @@ class MethodToken(serialization.ISerializable, interfaces.IJson):
         has_return_value: bool,
         call_flags: callflags.CallFlags,
     ):
+        #: Script hash of the contract that is called.
         self.hash = hash
+        #: Name of the method that is called.
         self.method = method
+        #: Number of parameters of the method.
         self.parameters_count = parameters_count
+        #: Whether the method returns a value.
         self.has_return_value = has_return_value
+        #: Call flags used for the call.
         self.call_flags = call_flags
 
     def __len__(self):

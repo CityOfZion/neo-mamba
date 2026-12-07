@@ -21,7 +21,9 @@ class ContractGroup(interfaces.IJson):
     """
 
     def __init__(self, public_key: cryptography.ECPoint, signature: bytes):
+        #: Public key identifying the group.
         self.public_key = public_key
+        #: Signature of the contract hash made with the private key of the group.
         self.signature = signature
 
     def __eq__(self, other):
@@ -96,7 +98,9 @@ class ContractPermission(interfaces.IJson):
         contract: ContractPermissionDescriptor,
         methods: WildcardContainer,
     ):
+        #: Descriptor restricting which contracts or groups may be called.
         self.contract = contract
+        #: Names of the methods that may be called. A wildcard allows all methods.
         self.methods = methods
 
     def __eq__(self, other):
@@ -305,7 +309,9 @@ class ContractPermissionDescriptor(interfaces.IJson):
         """
         if contract_hash is not None and group is not None:
             raise ValueError("Maximum 1 argument can be supplied")
+        #: Hash of the contract the permission applies to, if restricted by contract.
         self.contract_hash = contract_hash
+        #: Public key of the group the permission applies to, if restricted by group.
         self.group = group
 
     def __eq__(self, other):
@@ -416,6 +422,7 @@ class ContractManifest(serialization.ISerializable, interfaces.IJson):
 
         # Update trusts/safe_methods with outcome of https://github.com/neo-project/neo/issues/1664
         # Unfortunately we have to add this nonsense logic or we get deviating VM results.
+        #: Contracts that are trusted to call this contract. A wildcard trusts all contracts.
         self.trusts = WildcardContainer()  # for UInt160 types
 
         #: Optional user defined data
