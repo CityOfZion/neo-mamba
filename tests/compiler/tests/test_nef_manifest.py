@@ -200,6 +200,136 @@ class TestPublicRename(unittest.TestCase):
             )
         self.assertIn("@public rename entries must be", str(ctx.exception))
 
+    def test_rename_invalid_raises(self):
+        from neo3.compiler import TypecheckError
+
+        cases = [
+            ('[("a", "b")]', "has duplicate parameter name 'b'"),
+            ('[("a", "x"), ("b", "x")]', "has duplicate parameter name 'x'"),
+            ('[("a", 1)]', "@public rename entries must be (str, str)"),
+            ('[(1, "x")]', "@public rename entries must be (str, str)"),
+            ('[("a", b"x")]', "@public rename entries must be (str, str)"),
+            ('[("a", "x", "y")]', "@public rename entries must be (str, str)"),
+            ('[["a", "x"]]', "@public rename entries must be (str, str)"),
+            ('[("a", "")]', "new name for 'a' must not be empty"),
+            ('[("a", "x y")]', "new name 'x y' for 'a' must not contain whitespace"),
+            ('[("a", " x")]', "must not contain whitespace"),
+            ('[("a", "x\\t")]', "must not contain whitespace"),
+            ('[("a", "x"), ("a", "y")]', "parameter 'a' is renamed more than once"),
+            ('(("a", "x"),)', "@public rename must be a list"),
+            ('("a", "x")', "@public rename must be a list"),
+        ]
+        for rename, expected in cases:
+            with self.subTest(rename=rename):
+                with self.assertRaises(TypecheckError) as ctx:
+                    _write_contract(
+                        self._IMPORTS + f"@public(rename={rename})\n"
+                        "def f(a: int, b: int) -> None:\n"
+                        "    return\n"
+                    )
+                self.assertIn(expected, str(ctx.exception))
+
+    def test_rename_error_points_at_entry(self):
+        from neo3.compiler import TypecheckError
+
+        cases = [
+            # (rename, expected line, expected column) of the offending entry
+            ('[\n    ("zz", "x"),\n]', 3, 4),
+            ('[\n    ("a", "x"),\n    ("b", "x"),\n]', 4, 4),
+            ('[\n    ("b", "c"),\n    ("a", "c"),\n]', 3, 4),
+            ('[\n    ("b", "a"),\n]', 3, 4),
+        ]
+        for rename, lineno, col in cases:
+            with self.subTest(rename=rename):
+                with self.assertRaises(TypecheckError) as ctx:
+                    _write_contract(
+                        "from neo3.sc.compiletime import public\n"
+                        f"@public(rename={rename})\n"
+                        "def f(a: int, b: int, c: int) -> None:\n"
+                        "    return\n"
+                    )
+                self.assertEqual(ctx.exception.lineno, lineno)
+                self.assertEqual(ctx.exception.col_offset, col)
+
+    def test_rename_on_static_and_class_methods(self):
+        from neo3.compiler import TypecheckError
+
+        for dec, sig in [
+            ("@staticmethod", "def g(a: int) -> int"),
+            ("@classmethod", "def g(cls, a: int) -> int"),
+        ]:
+            with self.subTest(dec=dec):
+                src = (
+                    "class T:\n"
+                    f"    {dec}\n"
+                    "    @public(rename={rename})\n"
+                    f"    {sig}:\n"
+                    "        return a\n"
+                )
+                m = self._method(src.format(rename='[("a", "from")]'), "T_g")
+                self.assertEqual([p["name"] for p in m["parameters"]], ["from"])
+                # `cls` is implicit, so it cannot be renamed
+                with self.assertRaises(TypecheckError) as ctx:
+                    _write_contract(self._IMPORTS + src.format(rename='[("cls", "x")]'))
+                self.assertIn("'T.g' has no parameter 'cls'", str(ctx.exception))
+
+    def test_rename_swap_is_allowed(self):
+        m = self._method(
+            '@public(rename=[("a", "b"), ("b", "a")])\n'
+            "def f(a: int, b: str) -> None:\n"
+            "    return\n",
+            "f",
+        )
+        self.assertEqual(
+            [(p["name"], p["type"]) for p in m["parameters"]],
+            [("b", "Integer"), ("a", "String")],
+        )
+
+
+class TestEventRename(unittest.TestCase):
+    """@event(rename=[...]) is validated the same way as @public."""
+
+    _IMPORTS = "from neo3.sc.compiletime import public, event\n"
+
+    def _contract(self, rename: str) -> str:
+        return (
+            self._IMPORTS + f'@event(name="E", rename={rename})\n'
+            "def on_e(a: int, b: int) -> None:\n"
+            "    pass\n"
+            "\n"
+            "@public\n"
+            "def f() -> None:\n"
+            "    on_e(1, 2)\n"
+        )
+
+    def test_rename_param(self):
+        _, manifest = _write_contract(self._contract('[("a", "from")]'))
+        ev = next(e for e in manifest["abi"]["events"] if e["name"] == "E")
+        self.assertEqual([p["name"] for p in ev["parameters"]], ["from", "b"])
+
+    def test_rename_swap_is_allowed(self):
+        _, manifest = _write_contract(self._contract('[("a", "b"), ("b", "a")]'))
+        ev = next(e for e in manifest["abi"]["events"] if e["name"] == "E")
+        self.assertEqual([p["name"] for p in ev["parameters"]], ["b", "a"])
+
+    def test_rename_invalid_raises(self):
+        from neo3.compiler import TypecheckError
+
+        cases = [
+            ('[("zz", "x")]', "'on_e' has no parameter 'zz'"),
+            ('[("a", "b")]', "has duplicate parameter name 'b'"),
+            ('[("a", 1)]', "@event rename entries must be (str, str)"),
+            ('[("a", "")]', "new name for 'a' must not be empty"),
+            ('[("a", "x y")]', "must not contain whitespace"),
+            ('[("a", "x"), ("a", "y")]', "parameter 'a' is renamed more than once"),
+            ('("a", "x")', "@event rename must be a list"),
+        ]
+        for rename, expected in cases:
+            with self.subTest(rename=rename):
+                with self.assertRaises(TypecheckError) as ctx:
+                    _write_contract(self._contract(rename))
+                self.assertIn(expected, str(ctx.exception))
+
 
 class TestNefOutputFiles(unittest.TestCase):
     """Verify both output files are created."""
