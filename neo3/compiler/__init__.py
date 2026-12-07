@@ -575,6 +575,15 @@ def _compile_full(
         for mi in ci.methods.values():
             for d in mi.ast_node.decorator_list:
                 if _is_public_decorator(d, ct_names, ct_modules):
+                    if mi.kind == "instance":
+                        raise TypecheckError(
+                            f"'@public' cannot be used on instance method "
+                            f"'{reverse_mangle.get(ci.name, ci.name)}.{mi.name}'; "
+                            f"use @staticmethod or a module-level function",
+                            lineno=getattr(d, "lineno", mi.ast_node.lineno),
+                            col_offset=getattr(d, "col_offset", mi.ast_node.col_offset),
+                            filename=getattr(mi.ast_node, "_src_file", filename),
+                        )
                     method_params = [a.arg for a in mi.ast_node.args.args]
                     if mi.kind == "class":
                         # `cls` is implicit and not part of the ABI

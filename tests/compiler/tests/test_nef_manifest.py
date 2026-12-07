@@ -273,6 +273,20 @@ class TestPublicRename(unittest.TestCase):
                     _write_contract(self._IMPORTS + src.format(rename='[("cls", "x")]'))
                 self.assertIn("'T.g' has no parameter 'cls'", str(ctx.exception))
 
+    def test_rename_self_on_instance_method_raises(self):
+        from neo3.compiler import TypecheckError
+
+        with self.assertRaises(TypecheckError) as ctx:
+            _write_contract(
+                self._IMPORTS + "class T:\n"
+                '    @public(rename=[("self", "x")])\n'
+                "    def g(self, a: int) -> int:\n"
+                "        return a\n"
+            )
+        self.assertIn(
+            "'@public' cannot be used on instance method 'T.g'", str(ctx.exception)
+        )
+
     def test_rename_swap_is_allowed(self):
         m = self._method(
             '@public(rename=[("a", "b"), ("b", "a")])\n'
@@ -284,6 +298,50 @@ class TestPublicRename(unittest.TestCase):
             [(p["name"], p["type"]) for p in m["parameters"]],
             [("b", "Integer"), ("a", "String")],
         )
+
+
+class TestPublicOnClassMethods(unittest.TestCase):
+    """@public is allowed on static and class methods, not on instance methods."""
+
+    _IMPORTS = "from neo3.sc.compiletime import public\n"
+
+    def test_instance_method_raises(self):
+        from neo3.compiler import TypecheckError
+
+        for dec in ["@public", "@public(safe=True)", '@public(name="g")']:
+            with self.subTest(dec=dec):
+                with self.assertRaises(TypecheckError) as ctx:
+                    _write_contract(
+                        self._IMPORTS + "class T:\n"
+                        f"    {dec}\n"
+                        "    def g(self, a: int) -> int:\n"
+                        "        return a\n"
+                    )
+                self.assertIn(
+                    "'@public' cannot be used on instance method 'T.g'",
+                    str(ctx.exception),
+                )
+                self.assertEqual(ctx.exception.lineno, 3)
+                self.assertEqual(ctx.exception.col_offset, 5)
+
+    def test_static_and_class_methods_compile(self):
+        for dec, sig in [
+            ("@staticmethod", "def g(a: int) -> int"),
+            ("@classmethod", "def g(cls, a: int) -> int"),
+        ]:
+            with self.subTest(dec=dec):
+                _, manifest = _write_contract(
+                    self._IMPORTS + "class T:\n"
+                    f"    {dec}\n"
+                    "    @public\n"
+                    f"    {sig}:\n"
+                    "        return a\n"
+                )
+                m = next(m for m in manifest["abi"]["methods"] if m["name"] == "T_g")
+                self.assertEqual(
+                    [(p["name"], p["type"]) for p in m["parameters"]],
+                    [("a", "Integer")],
+                )
 
 
 class TestEventRename(unittest.TestCase):
