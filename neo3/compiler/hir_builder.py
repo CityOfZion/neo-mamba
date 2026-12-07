@@ -688,6 +688,7 @@ class HIRBuilder:
             locals=dict(self._locals),
             body=body,
             lineno=node.lineno,
+            col_offset=node.col_offset,
             filename=self._filename,
         )
 
@@ -723,6 +724,7 @@ class HIRBuilder:
             locals=dict(self._locals),
             body=body,
             lineno=node.lineno,
+            col_offset=node.col_offset,
             filename=self._filename,
         )
 
