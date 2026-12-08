@@ -5,7 +5,7 @@ import binascii
 import dataclasses
 import hashlib
 import os
-from typing import Any, Optional, Union
+from typing import Any, Optional, Union, cast
 from neo3.core.types import UInt160, UInt256
 from neo3.vm import Syscalls
 from neo3.sc.types import (
@@ -688,6 +688,7 @@ class HIRBuilder:
             locals=dict(self._locals),
             body=body,
             lineno=node.lineno,
+            col_offset=node.col_offset,
             filename=self._filename,
         )
 
@@ -723,6 +724,7 @@ class HIRBuilder:
             locals=dict(self._locals),
             body=body,
             lineno=node.lineno,
+            col_offset=node.col_offset,
             filename=self._filename,
         )
 
@@ -4630,12 +4632,93 @@ def _is_public_decorator(
     return False
 
 
-def _extract_public_params(d: ast.expr) -> tuple[Optional[str], bool]:
-    """Return (alias_name, safe) from @public or @public(name=..., safe=...)."""
+def _extract_rename_map(
+    value: ast.expr,
+    decorator: str,
+    param_names: list[str],
+    owner: str,
+    filename: Optional[str],
+) -> dict[str, str]:
+    """Parse a ``rename=[("python_name", "abi_name"), ...]`` decorator argument.
+
+    Raises if an entry is malformed, renames a missing or already renamed
+    parameter, or if the resulting ABI names are not unique (the node rejects
+    such a manifest at deploy time).
+    """
+    if not isinstance(value, ast.List):
+        raise TypecheckError(
+            f"{decorator} rename must be a list of (str, str) tuples",
+            lineno=value.lineno,
+            col_offset=value.col_offset,
+            filename=filename,
+        )
+
+    def _err(msg: str, node: ast.expr) -> TypecheckError:
+        return TypecheckError(
+            f"{decorator} rename: {msg}",
+            lineno=node.lineno,
+            col_offset=node.col_offset,
+            filename=filename,
+        )
+
+    rename_map: dict[str, str] = {}
+    entry_nodes: dict[str, ast.expr] = {}
+    for elt in value.elts:
+        if not (
+            isinstance(elt, ast.Tuple)
+            and len(elt.elts) == 2
+            and all(
+                isinstance(e, ast.Constant) and isinstance(e.value, str)
+                for e in elt.elts
+            )
+        ):
+            raise TypecheckError(
+                f"{decorator} rename entries must be (str, str) tuple literals",
+                lineno=elt.lineno,
+                col_offset=elt.col_offset,
+                filename=filename,
+            )
+        old_name, new_name = (cast(ast.Constant, e).value for e in elt.elts)
+        if old_name not in param_names:
+            raise _err(f"'{owner}' has no parameter '{old_name}'", elt)
+        if old_name in rename_map:
+            raise _err(f"parameter '{old_name}' is renamed more than once", elt)
+        if not new_name:
+            raise _err(f"new name for '{old_name}' must not be empty", elt)
+        if any(c.isspace() for c in new_name):
+            raise _err(
+                f"new name '{new_name}' for '{old_name}' must not contain whitespace",
+                elt,
+            )
+        rename_map[old_name] = new_name
+        entry_nodes[old_name] = elt
+
+    # ABI name -> rename entry that produced it (None if not renamed)
+    seen: dict[str, Optional[ast.expr]] = {}
+    for n in param_names:
+        abi_name = rename_map.get(n, n)
+        entry = entry_nodes.get(n)
+        if abi_name in seen:
+            # Python forbids duplicate parameter names, so a rename caused this
+            culprit = entry or seen[abi_name]
+            assert culprit is not None
+            raise _err(f"'{owner}' has duplicate parameter name '{abi_name}'", culprit)
+        seen[abi_name] = entry
+    return rename_map
+
+
+def _extract_public_params(
+    d: ast.expr,
+    param_names: list[str],
+    owner: str,
+    filename: Optional[str] = None,
+) -> tuple[Optional[str], bool, dict[str, str]]:
+    """Return (alias_name, safe, rename_map) from @public or @public(name=..., safe=..., rename=[...])."""
     if not isinstance(d, ast.Call):
-        return None, False
+        return None, False, {}
     alias: Optional[str] = None
     safe = False
+    rename_map: dict[str, str] = {}
     for kw in d.keywords:
         if (
             kw.arg == "name"
@@ -4645,7 +4728,11 @@ def _extract_public_params(d: ast.expr) -> tuple[Optional[str], bool]:
             alias = kw.value.value
         elif kw.arg == "safe" and isinstance(kw.value, ast.Constant):
             safe = bool(kw.value.value)
-    return alias, safe
+        elif kw.arg == "rename":
+            rename_map = _extract_rename_map(
+                kw.value, "@public", param_names, owner, filename
+            )
+    return alias, safe, rename_map
 
 
 def _is_event_decorator(
@@ -4688,22 +4775,14 @@ def _extract_event_info(
             and isinstance(kw.value.value, str)
         ):
             event_name = kw.value.value
-        elif kw.arg == "rename" and isinstance(kw.value, ast.List):
-            for elt in kw.value.elts:
-                if (
-                    isinstance(elt, (ast.Tuple, ast.List))
-                    and len(elt.elts) == 2
-                    and isinstance(elt.elts[0], ast.Constant)
-                    and isinstance(elt.elts[1], ast.Constant)
-                ):
-                    rename_map[elt.elts[0].value] = elt.elts[1].value
-                else:
-                    raise TypecheckError(
-                        "@event rename entries must be (str, str) tuple literals",
-                        lineno=elt.lineno,
-                        col_offset=elt.col_offset,
-                        filename=filename,
-                    )
+        elif kw.arg == "rename":
+            rename_map = _extract_rename_map(
+                kw.value,
+                "@event",
+                [a.arg for a in fn.args.args],
+                fn.name,
+                filename,
+            )
     if event_name is None:
         raise TypecheckError(
             f"@event on '{fn.name}' requires a name= keyword argument",
@@ -4732,8 +4811,7 @@ def _extract_event_info(
         )
         # Keep the original type (including Optional) for call-site type checking.
         # _type_to_contract_param strips Optional when generating the manifest.
-        abi_name = rename_map.get(arg.arg, arg.arg)
-        params.append((abi_name, t))
+        params.append((rename_map.get(arg.arg, arg.arg), t))
     return _EventInfo(fn_name=fn.name, event_name=event_name, params=params)
 
 

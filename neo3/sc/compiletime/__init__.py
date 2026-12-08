@@ -118,13 +118,16 @@ def syscall(name: str):
     return decorator
 
 
-def public(name: str = None, safe: bool = False):
+def public(
+    name: str = None, safe: bool = False, *, rename: list[tuple[str, str]] = None
+):
     """
     This decorator indicates that a method should be included as entry point in the abi file.
 
     Args:
         name: custom identifier to be used in the abi.
         safe: if True, the function is restricted to read-only operations and must not modify blockchain state (e.g. no storage writes). Defaults to False.
+        rename: allows you to rename how parameters show in the manifest. This can be used to overcome reserved keyword issues such as `from`.
 
     Examples:
     >>> @public
@@ -157,6 +160,22 @@ def public(name: str = None, safe: bool = False):
         "offset": 0,
         "parameters": [],
         "safe": true,
+        "returntype": "Boolean"
+    }
+
+    >>> @public(rename=[("from_", "from")])
+    ... def transfer(from_: UInt160, to: UInt160, amount: int, data: Any) -> bool:
+    ...     return True
+    {
+        "name": "transfer",
+        "offset": 0,
+        "parameters": [
+            {"name": "from", "type": "Hash160"},
+            {"name": "to", "type": "Hash160"},
+            {"name": "amount", "type": "Integer"},
+            {"name": "data", "type": "Any"}
+        ],
+        "safe": false,
         "returntype": "Boolean"
     }
     """
@@ -240,7 +259,7 @@ def event(name: str, *, rename: list[tuple[str, str]] = None):
 
     Args:
         name: the name the event will have in the application logs when emitted
-        rename: allow you to rename how parameters show in the manifest. This can be used to overcome reserved keywords issues such as `from`.
+        rename: allows you to rename how parameters show in the manifest. This can be used to overcome reserved keyword issues such as `from`.
     """
 
     def decorator_wrapper(*args, **kwargs):

@@ -8,6 +8,7 @@ Compile smart contracts
 import ast
 import hashlib
 import json
+import os
 import warnings
 from pathlib import Path
 from typing import Optional
@@ -557,20 +558,48 @@ def _compile_full(
 
     # Identify @public functions/methods — decorator must originate from
     # compiler.sc.compiletime (tracked via ct_names / ct_modules).
-    # Maps compiled_name → (abi_alias, safe).
-    public_decorators: dict[str, tuple[Optional[str], bool]] = {}
+    # Maps compiled_name → (abi_alias, safe, param_rename_map).
+    public_decorators: dict[str, tuple[Optional[str], bool, dict[str, str]]] = {}
     for fn in fn_nodes:
         for d in fn.decorator_list:
             if _is_public_decorator(d, ct_names, ct_modules):
-                public_decorators[fn.name] = _extract_public_params(d)
+                public_decorators[fn.name] = _extract_public_params(
+                    d,
+                    [a.arg for a in fn.args.args],
+                    reverse_mangle.get(fn.name, fn.name),
+                    getattr(fn, "_src_file", filename),
+                )
                 break
 
-    public_method_compiled: dict[str, tuple[Optional[str], bool]] = {}
+    public_method_compiled: dict[str, tuple[Optional[str], bool, dict[str, str]]] = {}
     for ci in class_registry.values():
         for mi in ci.methods.values():
             for d in mi.ast_node.decorator_list:
                 if _is_public_decorator(d, ct_names, ct_modules):
-                    public_method_compiled[mi.compiled_name] = _extract_public_params(d)
+                    if mi.kind == "instance":
+                        raise TypecheckError(
+                            f"'@public' cannot be used on instance method "
+                            f"'{reverse_mangle.get(ci.name, ci.name)}.{mi.name}'; "
+                            f"use @staticmethod or a module-level function",
+                            lineno=getattr(d, "lineno", mi.ast_node.lineno),
+                            col_offset=getattr(d, "col_offset", mi.ast_node.col_offset),
+                            filename=getattr(mi.ast_node, "_src_file", filename),
+                        )
+                    method_params = [a.arg for a in mi.ast_node.args.args]
+                    if mi.kind == "class":
+                        # `cls` is implicit and not part of the ABI
+                        method_params = method_params[1:]
+                    alias, safe, rename_map = _extract_public_params(
+                        d,
+                        method_params,
+                        f"{reverse_mangle.get(ci.name, ci.name)}.{mi.name}",
+                        getattr(mi.ast_node, "_src_file", filename),
+                    )
+                    public_method_compiled[mi.compiled_name] = (
+                        alias if alias is not None else mi.name,
+                        safe,
+                        rename_map,
+                    )
                     break
 
     # Catch any @public usage that was NOT recognised (import missing).
@@ -692,6 +721,35 @@ def _compile_full(
                 default_ast, filename=fn_filename
             )
         func_defaults[fn_node.name] = fn_defaults
+
+    # Methods compile to `<Class>_<method>`, which can clash with a function or with
+    # another class's method (e.g. `T.g` and `def T_g`). Inherited methods share
+    # their parent's compiled name and AST node, so they are not a clash.
+    fn_node_by_compiled_name = {fn.name: fn for fn in fn_nodes}
+    method_by_compiled_name: dict[str, tuple[str, ast.FunctionDef]] = {}
+    for ci in class_registry.values():
+        for mi in ci.methods.values():
+            method_display = f"{reverse_mangle.get(ci.name, ci.name)}.{mi.name}"
+            other: Optional[str] = None
+            if mi.compiled_name in fn_node_by_compiled_name:
+                other = "function '" + reverse_mangle.get(
+                    mi.compiled_name, mi.compiled_name
+                )
+            elif mi.compiled_name in method_by_compiled_name:
+                other_display, other_node = method_by_compiled_name[mi.compiled_name]
+                if other_node is not mi.ast_node:
+                    other = f"method '{other_display}"
+            if other is not None:
+                raise TypecheckError(
+                    f"Method '{method_display}' clashes with {other}': both compile "
+                    f"to '{mi.compiled_name}'; rename one of them",
+                    lineno=mi.ast_node.lineno,
+                    col_offset=mi.ast_node.col_offset,
+                    filename=getattr(mi.ast_node, "_src_file", filename),
+                )
+            method_by_compiled_name.setdefault(
+                mi.compiled_name, (method_display, mi.ast_node)
+            )
 
     # Collect method signatures (include 'self' as first param for instance methods)
     own_method_nodes: set[int] = (
@@ -886,7 +944,7 @@ def _compile_full(
     # @public(safe=True) callgraph check — walk HIR of each safe entry point and
     # reject any that can reach a state-modifying storage syscall.
     all_public = {**public_decorators, **public_method_compiled}
-    safe_fn_names = {fn_name for fn_name, (_, safe) in all_public.items() if safe}
+    safe_fn_names = {fn_name for fn_name, (_, safe, _) in all_public.items() if safe}
     if safe_fn_names:
         hir_fn_map: dict[str, HIRFunction] = {hir.name: hir for hir, _ in pairs}
         fn_node_by_name = {fn.name: fn for fn in fn_nodes}
@@ -1063,20 +1121,61 @@ def _compile_full(
         public_methods_info.append(
             _PublicMethodInfo(name="_initialize", offset=0, params=[], return_type=NONE)
         )
+    # The NeoVM identifies a contract method by its name and parameter count, so
+    # that pair must be unique in the ABI.
+    # Maps (name, param count) to the display name and location of the function
+    # that claimed it; None for the compiler-generated `_initialize`.
+    abi_signatures: dict[tuple[str, int], Optional[tuple[str, HIRFunction]]] = {
+        (m.name, len(m.params)): None for m in public_methods_info
+    }
     for hir, _ in pairs:
         dec = public_decorators.get(hir.name) or public_method_compiled.get(hir.name)
         if dec is None:
             continue
-        alias, safe = dec
+        alias, safe, rename_map = dec
+        abi_name = (
+            alias if alias is not None else reverse_mangle.get(hir.name, hir.name)
+        )
+        method_or_fn = method_by_compiled_name.get(hir.name)
+        display = (
+            method_or_fn[0]
+            if method_or_fn is not None
+            else reverse_mangle.get(hir.name, hir.name)
+        )
+        abi_key = (abi_name, len(hir.args))
+        if abi_key in abi_signatures:
+            claimed = abi_signatures[abi_key]
+            if claimed is None:
+                msg = (
+                    f"'{display}' cannot be exposed as '{abi_name}': the contract has "
+                    f"module-level variables, the compiler generates its own "
+                    f"'{abi_name}' to set them up; rename '{display}' or pass "
+                    f"@public(name=...)"
+                )
+            else:
+                other_display, other_hir = claimed
+                msg = (
+                    f"'{display}' ({_source_location(hir, filename)}) and "
+                    f"'{other_display}' ({_source_location(other_hir, filename)}) "
+                    f"are both exposed as '{abi_name}' with {len(hir.args)} "
+                    f"parameter(s); use @public(name=...) to give one of them a "
+                    f"different name"
+                )
+            raise TypecheckError(
+                msg,
+                lineno=hir.lineno,
+                col_offset=hir.col_offset,
+                filename=hir.filename,
+            )
+        abi_signatures[abi_key] = (display, hir)
         public_methods_info.append(
             _PublicMethodInfo(
-                name=(
-                    alias
-                    if alias is not None
-                    else reverse_mangle.get(hir.name, hir.name)
-                ),
+                name=abi_name,
                 offset=func_offsets[hir.name],
-                params=list(hir.args),
+                params=[
+                    (rename_map.get(arg_name, arg_name), arg_type)
+                    for arg_name, arg_type in hir.args
+                ],
                 return_type=hir.return_type,
                 safe=safe,
             )
@@ -1088,6 +1187,14 @@ def _compile_full(
         list(event_fn_specs.values()),
         manifest_override,
     )
+
+
+def _source_location(fn: HIRFunction, main_file: Optional[str]) -> str:
+    """`<file>:<line>` of *fn*, with the file relative to the main contract's folder."""
+    path = fn.filename or main_file or ""
+    if main_file and path:
+        path = os.path.relpath(path, Path(main_file).parent)
+    return f"{path}:{fn.lineno}"
 
 
 def compile_module(
