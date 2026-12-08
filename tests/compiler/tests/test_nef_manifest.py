@@ -769,13 +769,15 @@ class TestPermissionValidation(unittest.TestCase):
             "from neo3.sc.compiletime import public, ContractManifest, Permission\n"
             "from neo3.sc.contracts.gastoken import GasToken\n"
             "from neo3.sc.contracts.management import ContractManagement\n"
+            "from neo3.sc.contracts.neotoken import NeoToken\n"
+            "from neo3.sc.contracts.stdlib import StdLib\n"
             "from neo3.sc.types import UInt160\n"
             "ContractManifest(permissions=[Permission(contract='*', methods=['onNEP17Payment'])])\n"
             "@public\n"
             "def f(h: UInt160) -> int:\n"
             "    if ContractManagement.get_contract(h) is None:\n"
             "        return 0\n"
-            "    return GasToken.balance_of(h)\n"
+            "    return GasToken.balance_of(h) + NeoToken.balance_of(h) + StdLib.atoi(GasToken.symbol(), 10)\n"
         )
         manifest = self._compile_ok(src)
         self.assertEqual(
