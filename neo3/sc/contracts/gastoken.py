@@ -16,11 +16,13 @@ class GasToken:
     hash: UInt160
 
     @staticmethod
+    @call_flags(CallFlags.NONE)
     def symbol() -> str:
         """Get the token symbol"""
         pass
 
     @staticmethod
+    @call_flags(CallFlags.NONE)
     def decimals() -> int:
         """Get the number of supported decimals."""
         pass
