@@ -51,7 +51,9 @@ class ContractParameterDefinition(interfaces.IJson):
             name: the human-readable identifier.
             type: the type of parameter.
         """
+        #: Human-readable identifier of the parameter.
         self.name = name
+        #: Type of the parameter.
         self.type = type
 
     def __eq__(self, other):
@@ -104,7 +106,9 @@ class ContractEventDescriptor(interfaces.IJson):
             name: the human-readable identifier of the event.
             parameters: the list of parameters the event takes.
         """
+        #: Human-readable identifier of the event.
         self.name = name
+        #: Parameters the event takes.
         self.parameters = parameters
 
     def __eq__(self, other):
@@ -169,8 +173,11 @@ class ContractMethodDescriptor(ContractEventDescriptor, interfaces.IJson):
             return_type: the type of the returned value.
         """
         super(ContractMethodDescriptor, self).__init__(name, parameters)
+        #: Offset of the method in the contract script.
         self.offset = offset
+        #: Type of the returned value.
         self.return_type = return_type
+        #: Whether the method is marked safe, i.e. it does not change state.
         self.safe = safe
 
     def __eq__(self, other):
@@ -251,7 +258,9 @@ class ContractABI(interfaces.IJson):
             methods: the available methods in the contract.
             events: the various events that can be broadcast by the contract.
         """
+        #: Methods the contract exposes.
         self.methods = methods
+        #: Events the contract can broadcast.
         self.events = events
 
     def __eq__(self, other):

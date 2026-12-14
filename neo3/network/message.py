@@ -88,11 +88,12 @@ class Message(serialization.ISerializable):
             msg_type: message object configuration.
             payload: an identifier specifying the purpose of the message.
         """
-        self.config = (
-            MessageConfig.NONE
-        )  #: MessageConfig: message object configuration.
+        #: Message object configuration.
+        #: Message object configuration.
+        self.config = MessageConfig.NONE
         #: MessageType: an identifier specifying the purpose of the message.
         self.type: MessageType = msg_type
+        #: The message payload.
         self.payload: serialization.ISerializable_T = empty.EmptyPayload()  # type: ignore
         # mypy doesn't get EmptyPayload is an ISerializable
 

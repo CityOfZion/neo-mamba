@@ -79,10 +79,14 @@ class ContractMethodResult(Generic[ReturnType]):
             return_count: number of items expected to be returned on the stack.
         """
         super(ContractMethodResult, self).__init__()
+        #: VM opcodes to be executed.
         self.script = script
+        #: Function that converts the execution result into the return type.
         self.execution_processor = execution_processor
+        #: Number of items expected to be returned on the stack.
         self.return_count = return_count
         # TODO: add support for post processing notifications for functions that know will emit notifications
+        #: Reserved for post processing of notifications. Currently always `None`.
         self.notification_processor = None
 
     def __call__(self, *args, **kwargs):
@@ -755,6 +759,7 @@ class GenericContract:
     """
 
     def __init__(self, contract_hash: types.UInt160):
+        #: Script hash of the contract.
         self.hash = contract_hash
 
     def call_function(

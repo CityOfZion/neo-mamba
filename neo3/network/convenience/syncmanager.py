@@ -32,12 +32,17 @@ class SyncManager(singleton._Singleton):
 
     # init() is used instead of __init__() due to the Singleton inheritance (read its class documentation)
     def init(self):
+        #: The node manager used to request data from the network.
         self.nodemgr = nodemanager.NodeManager()  # singleton
         # TODO: need a mechanism to specify a ledger that has at least a `height` property returning an int
         # which is used in the syncing logic
+        #: Optional ledger that persists received blocks. It must have a `height` property returning an int and a `persist(block)` method.
         self.ledger = None
+        #: Received blocks waiting to be persisted.
         self.block_cache = []
+        #: Outstanding block requests, keyed by block height.
         self.block_requests = dict()  # type: dict[int, requestinfo.RequestInfo]
+        #: Whether the manager is shutting down.
         self.shutting_down = False
 
         self._is_persisting_blocks = False

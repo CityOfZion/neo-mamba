@@ -50,7 +50,9 @@ class TransactionAttribute(serialization.ISerializable, interfaces.IJson):
     """
 
     def __init__(self):
+        #: Type of the attribute.
         self.type_: TransactionAttributeType = TransactionAttributeType._INVALID
+        #: Whether multiple attributes of this type may be attached to one transaction.
         self.allow_multiple = False
 
     def __len__(self):
@@ -131,6 +133,7 @@ class HighPriorityAttribute(TransactionAttribute):
 
     def __init__(self):
         super(HighPriorityAttribute, self).__init__()
+        #: Type of the attribute.
         self.type_ = TransactionAttributeType.HIGH_PRIORITY
 
     def _serialize_without_type(self, writer: serialization.BinaryWriter) -> None:
@@ -166,6 +169,7 @@ class OracleResponse(TransactionAttribute, interfaces.IJson):
 
     def __init__(self, id: int, code: OracleResponseCode, result: bytes):
         super(OracleResponse, self).__init__()
+        #: Type of the attribute.
         self.type_ = TransactionAttributeType.ORACLE_RESPONSE
         #: Only one OracleResponse attribute can be attached per transaction
         self.allow_multiple = False
@@ -265,6 +269,7 @@ class Transaction(inventory.IInventory, interfaces.IJson):
         See also:
             `HighPriorityAttribute` and `OracleResponse`.
         """
+        #: Optional transaction attributes, e.g. `HighPriorityAttribute` and `OracleResponse`.
         self.attributes = attributes if attributes else []
         #: A list of authorities used by the :func:`ChecKWitness` smart contract system call.
         self.signers = list(signers) if signers else []

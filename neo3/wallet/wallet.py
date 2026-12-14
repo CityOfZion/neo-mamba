@@ -61,9 +61,12 @@ class Wallet:
             extra: a user defined object for storing extra data. This field can be None.
         """
 
+        #: User defined label of the wallet.
         self.name = name
+        #: Version of the wallet.
         self.version = version
         try:
+            #: Scrypt parameters used for encrypting and decrypting the private keys.
             self.scrypt = scrypt_params if scrypt_params else scrypt.ScryptParameters()
         except AttributeError:
             pass
@@ -80,8 +83,10 @@ class Wallet:
             # if no account is defined as default, the first will be considered the default account
             default_account = accounts[0]
 
+        #: Accounts in the wallet.
         self.accounts = accounts if accounts is not None else []
         self._default_account: Optional[account.Account] = default_account
+        #: User defined data.
         self.extra = extra if extra else {}
 
     def account_new(
@@ -402,6 +407,7 @@ class DiskWallet(Wallet):
             dir_path, name = os.path.split(path)
             name, extension = os.path.splitext(name)
 
+        #: Location where the wallet is stored.
         self.path: str = path
         super(DiskWallet, self).__init__(
             name=name,

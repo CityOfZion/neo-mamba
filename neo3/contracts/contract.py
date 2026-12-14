@@ -38,6 +38,7 @@ class Contract:
     ):
         #: The contract instructions (OpCodes)
         self.script = script
+        #: Types of the parameters the contract script expects.
         self.parameter_list = parameter_list
         self._script_hash = coreutils.to_script_hash(self.script)
         self._address = None
@@ -92,10 +93,15 @@ class ContractState(serialization.ISerializable):
         update_counter: int,
         hash_: types.UInt160,
     ):
+        #: Contract id assigned by the chain.
         self.id = id_
+        #: The NEF container with the contract script.
         self.nef = nef
+        #: The contract manifest.
         self.manifest = manifest_
+        #: Number of times the contract has been updated.
         self.update_counter = update_counter
+        #: Script hash of the contract.
         self.hash = hash_
 
     def __len__(self):

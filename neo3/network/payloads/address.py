@@ -68,16 +68,22 @@ class NetworkAddress(serialization.ISerializable):
     ):
         """Create an instance."""
         if timestamp is None:
+            #: Unix timestamp of the address information.
             self.timestamp = int(datetime.now(UTC).timestamp())
         else:
             self.timestamp = timestamp
 
+        #: Address in `host:port` format.
         self.address = address if address else "0.0.0.0:0"  # host:port
+        #: Capabilities advertised by the node at this address.
         self.capabilities = capabilities if capabilities else []
 
         # none official properties
+        #: Connection state tracked locally for the address.
         self.state = state
+        #: Reason of the last disconnect from this address, if any.
         self.disconnect_reason = None  # type: Optional[DisconnectReason]
+        #: Local record of when the address was last connected to. Initialised to 0.
         self.last_connected = 0
 
     def __len__(self):
@@ -223,6 +229,7 @@ class AddrPayload(serialization.ISerializable):
     """
 
     def __init__(self, addresses: Sequence[NetworkAddress]):
+        #: The network addresses contained in the payload.
         self.addresses = list(addresses)
 
     def __len__(self):

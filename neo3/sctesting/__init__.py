@@ -375,8 +375,11 @@ class Nep17TransferEvent:
     A decoded NEP-17 transfer event.
     """
 
+    #: Script hash the tokens were sent from.
     source: types.UInt160
+    #: Script hash the tokens were sent to.
     destination: types.UInt160
+    #: Amount of tokens transferred, in the smallest unit of the token.
     amount: int
 
     @classmethod

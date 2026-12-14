@@ -36,14 +36,23 @@ class Header(verification.IVerifiable):
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        #: Block version.
         self.version = version
+        #: Hash of the previous block.
         self.prev_hash = prev_hash
+        #: Merkle root of the transaction hashes in the block.
         self.merkle_root = merkle_root if merkle_root else types.UInt256.zero()
+        #: Unix timestamp of the block in milliseconds.
         self.timestamp = timestamp
+        #: Random number used by the consensus nodes.
         self.nonce = nonce
+        #: Height of the block.
         self.index = index
+        #: Index of the consensus node that proposed the block.
         self.primary_index = primary_index
+        #: Script hash of the consensus nodes that validate the next block.
         self.next_consensus = next_consensus
+        #: Witness that validates the header.
         self.witness = witness
 
     def __len__(self):
@@ -184,7 +193,9 @@ class Block(inventory.IInventory):
         **kwargs,
     ):
         super(Block, self).__init__(*args, **kwargs)
+        #: The block header.
         self.header = header
+        #: Transactions included in the block.
         self.transactions = [] if transactions is None else transactions
 
     def __len__(self):
@@ -342,7 +353,9 @@ class TrimmedBlock(serialization.ISerializable):
 
     def __init__(self, header: Header, hashes: Sequence[types.UInt256]):
         super(TrimmedBlock, self).__init__()
+        #: The block header.
         self.header = header
+        #: Hashes of the transactions included in the block.
         self.hashes = hashes
 
     def __len__(self):
@@ -394,9 +407,13 @@ class MerkleBlockPayload(serialization.ISerializable):
     def __init__(self, block: Block, flags: bitarray):
         hashes = [t.hash() for t in block.transactions]
         tree = crypto.MerkleTree(hashes)
+        #: Flags marking the matched hashes, as bytes.
         self.flags = flags.tobytes()
+        #: Number of transactions in the block.
         self.tx_count = len(hashes)
+        #: Hashes of the merkle tree.
         self.hashes = tree.to_hash_array()
+        #: The block header.
         self.header = block.header
 
     def __len__(self):
@@ -446,6 +463,7 @@ class HeadersPayload(serialization.ISerializable):
     MAX_HEADERS_COUNT = 2000
 
     def __init__(self, headers: Optional[Sequence[Header]] = None):
+        #: The block headers contained in the payload.
         self.headers = list(headers) if headers else []
 
     def __len__(self):
@@ -490,7 +508,9 @@ class GetBlocksPayload(serialization.ISerializable):
 
             count: number of hashes to return.
         """
+        #: Hash of the block from which to return the next hashes.
         self.hash_start = hash_start
+        #: Number of hashes to return.
         self.count = count
 
     def __len__(self):
@@ -536,7 +556,9 @@ class GetBlockByIndexPayload(serialization.ISerializable):
             count: number of blocks or headers to requests starting from `index_start`.
 
         """
+        #: Start block height.
         self.index_start = index_start
+        #: Number of blocks or headers to request, starting from `index_start`.
         self.count = count
 
     def __len__(self):
