@@ -1,7 +1,7 @@
 """Check the native contract stubs in neo3/sc/contracts/ against a live node.
 
 Skipped unless NEO3_NATIVE_RPC is set to a node RPC url, e.g.
-NEO3_NATIVE_RPC=http://seed1.neo.org:10332 python -m unittest tests.compiler.tests.test_native_stubs
+NEO3_NATIVE_RPC=http://seed1.neo.org:10332 python -m unittest tests.sc.test_native_stubs
 """
 
 import ast
