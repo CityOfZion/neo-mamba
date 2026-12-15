@@ -2369,8 +2369,13 @@ class HIRBuilder:
             else None
         )
         if find_options is not None and find_options & _FIND_OPTIONS_NON_KV_MASK:
+            fn = (
+                "find_with_start"
+                if iter_expr.hash == _SYSCALL_STORAGE_LOCAL_FIND_WITH_START
+                else "find"
+            )
             self._err(
-                "for k, v in find(...) requires find() to yield (key, value) pairs; "
+                f"for k, v in {fn}(...) requires {fn}() to yield (key, value) pairs; "
                 "KEYS_ONLY, VALUES_ONLY, DESERIALIZE_VALUES, PICK_FIELD0 and PICK_FIELD1 are not supported"
             )
 

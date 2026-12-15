@@ -437,8 +437,12 @@ class TestStorageFindWithStart(unittest.TestCase):
                     + f"    for k, v in find_with_start(p, s, options={opts}):\n"
                     + "        pass\n"
                 )
-                with self.assertRaises(TypecheckError):
+                with self.assertRaises(TypecheckError) as ctx:
                     compile_function(src)
+                self.assertIn(
+                    "find_with_start(...) requires find_with_start()",
+                    str(ctx.exception),
+                )
 
 
 if __name__ == "__main__":
