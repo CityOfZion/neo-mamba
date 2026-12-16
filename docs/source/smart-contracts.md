@@ -327,7 +327,8 @@ Now when the contract is first deployed the message `Hello World` will be stored
 ### Examples
 
 The compiler's [E2E tests](https://github.com/CityOfZion/neo-mamba/tree/master/tests/compiler/tests-e2e) contain many smart contract
-examples for all the supported language features. More extensive examples such as a NEP-11 or NEP-17 Token will be added in the future.
+examples for all the supported language features. A [NEP-17 token](https://github.com/CityOfZion/neo-mamba/tree/master/tests/compiler/tests-e2e/nep17_token)
+example is included as well. More extensive examples such as a NEP-11 token will be added in the future.
 
 ### Testing
 
