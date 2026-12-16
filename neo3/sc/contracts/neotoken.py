@@ -1,7 +1,7 @@
 from typing import Any
 
-from neo3.sc.compiletime import display_name, contract
-from neo3.sc.types import ECPoint, UInt160, NeoAccountState
+from neo3.sc.compiletime import call_flags, display_name, contract
+from neo3.sc.types import CallFlags, ECPoint, UInt160, NeoAccountState
 from neo3.sc.utils.iterator import Iterator
 
 
@@ -18,16 +18,19 @@ class NeoToken:
     hash: UInt160
 
     @staticmethod
+    @call_flags(CallFlags.NONE)
     def symbol() -> str:
         """Get the token symbol"""
         pass
 
     @staticmethod
+    @call_flags(CallFlags.NONE)
     def decimals() -> int:
         """Get the number of supported decimals."""
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("totalSupply")
     def total_supply() -> int:
         """
@@ -36,6 +39,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("balanceOf")
     def balance_of(account: UInt160) -> int:
         """
@@ -60,6 +64,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getGasPerBlock")
     def get_gas_per_block() -> int:
         """
@@ -68,6 +73,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("unclaimedGas")
     def unclaimed_gas(account: UInt160, end: int) -> int:
         """
@@ -125,6 +131,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getAllCandidates")
     def get_all_candidates() -> Iterator:
         """
@@ -136,6 +143,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getCandidates")
     def get_candidates() -> list[tuple[ECPoint, int]]:
         """
@@ -147,6 +155,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getCandidateVote")
     def get_candidate_vote(pubkey: ECPoint) -> int:
         """
@@ -161,6 +170,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getCommittee")
     def get_committee() -> list[ECPoint]:
         """
@@ -172,6 +182,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getCommitteeAddress")
     def get_committee_address() -> UInt160:
         """
@@ -183,6 +194,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getRegisterPrice")
     def get_register_price() -> int:
         """
@@ -194,6 +206,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getNextBlockValidators")
     def get_next_block_validators() -> list[ECPoint]:
         """
@@ -205,6 +218,7 @@ class NeoToken:
         pass
 
     @staticmethod
+    @call_flags(CallFlags.READ_STATES)
     @display_name("getAccountState")
     def get_account_state(account: UInt160) -> NeoAccountState:
         """
