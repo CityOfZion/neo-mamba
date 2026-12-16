@@ -273,8 +273,19 @@ class SyscallsTestCase(unittest.TestCase):
         self.assertEqual(number, s.number)
         self.assertIsNone(vm.Syscalls.get_by_number(123))
 
+    def test_find_with_start(self):
+        s = vm.Syscalls.get_by_name("System.Storage.FindWithStart")
+        self.assertEqual(vm.Syscalls.SYSTEM_STORAGE_FIND_WITH_START, s)
+        self.assertEqual(bytes.fromhex("50b33294"), s.to_array())
+        self.assertEqual(callflags.CallFlags.READ_STATES, s.required_callflags)
+
+        s = vm.Syscalls.get_by_name("System.Storage.Local.FindWithStart")
+        self.assertEqual(vm.Syscalls.SYSTEM_STORAGE_LOCAL_FIND_WITH_START, s)
+        self.assertEqual(bytes.fromhex("a48b8008"), s.to_array())
+        self.assertEqual(callflags.CallFlags.READ_STATES, s.required_callflags)
+
     def test_all(self):
-        self.assertEqual(40, len(list(vm.Syscalls.all())))
+        self.assertEqual(42, len(list(vm.Syscalls.all())))
 
     def test_equality(self):
         # allow to compare against ints (should match the syscall number)

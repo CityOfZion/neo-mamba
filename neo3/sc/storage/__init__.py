@@ -45,6 +45,21 @@ def find(prefix: bytes, options: FindOptions = FindOptions.NONE) -> Iterator:
     pass
 
 
+@syscall("System.Storage.Local.FindWithStart")
+def find_with_start(
+    prefix: bytes, start: bytes, options: FindOptions = FindOptions.NONE
+) -> Iterator:
+    """
+    Find entries in the contract storage whose key starts with `prefix`, beginning at the
+    key `prefix + start` (inclusive). If that key does not exist, iteration begins at the
+    next key in the search direction. `start` is relative to `prefix`; an empty `start`
+    behaves like find().
+
+    Requires CallFlags.READ_STATES. Available from the Huyao hardfork.
+    """
+    pass
+
+
 def get_int(key: bytes) -> int:
     """
     Get a value as integer from the persistent store based on the given key.
