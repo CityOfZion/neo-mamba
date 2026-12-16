@@ -52,7 +52,7 @@ docs = [
 sctesting = [
     "requests",
     "PyYAML",
-    "neo-go-node==0.120.0"
+    "neo-go-node==0.124.0"
 ]
 
 [project.urls]
