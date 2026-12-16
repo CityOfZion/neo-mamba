@@ -89,7 +89,7 @@ class ContractManifest:
         Args:
             name: contract name. Defaults to the output file name when omitted.
             groups: list of ``Group`` entries declaring group membership.
-            supported_standards: list of NEP standard identifiers the contract implements, e.g. ``["NEP-17"]``.
+            supported_standards: list of NEP standard identifiers the contract implements, e.g. ``["NEP-17"]``. NEP-17 and NEP-11 are added automatically when the contract implements them.
             permissions: list of ``Permission`` entries controlling which external contracts and methods this contract may call. Defaults to allow-all when omitted.
             trusts: which contracts or groups are trusted to call this contract.  Pass ``["*"]`` to trust all, or a list of contract hash / ECPoint hex strings to trust specific callers.
             extra: arbitrary JSON-serialisable dict written verbatim to the ``extra`` manifest field, e.g. ``{"Author": "Alice", "Version": "1.0"}``.
